@@ -42,7 +42,9 @@ function haversineKm([lat1, lon1], [lat2, lon2]) {
 }
 
 async function geocodeCity(rawName) {
-  const full = String(rawName || '').trim();
+  const full = String(rawName || '')
+    .replace(/\s*-\s*\d{6}$/, '')
+    .trim();
   if (!full) return null;
 
   const hasQualifier = full.includes(',');

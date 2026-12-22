@@ -1,38 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MapPin, Loader2 } from 'lucide-react';
 
-const POPULAR_INDIAN_PLACES = [
-  { label: 'Mumbai, Maharashtra', short: 'Mumbai', region: 'Maharashtra', coords: [19.076, 72.8777] },
-  { label: 'Pune, Maharashtra', short: 'Pune', region: 'Maharashtra', coords: [18.5204, 73.8567] },
-  { label: 'Delhi, Delhi', short: 'Delhi', region: 'Delhi NCR', coords: [28.6139, 77.209] },
-  { label: 'Bengaluru, Karnataka', short: 'Bengaluru', region: 'Karnataka', coords: [12.9716, 77.5946] },
-  { label: 'Hyderabad, Telangana', short: 'Hyderabad', region: 'Telangana', coords: [17.385, 78.4867] },
-  { label: 'Chennai, Tamil Nadu', short: 'Chennai', region: 'Tamil Nadu', coords: [13.0827, 80.2707] },
-  { label: 'Ahmedabad, Gujarat', short: 'Ahmedabad', region: 'Gujarat', coords: [23.0225, 72.5714] },
-  { label: 'Surat, Gujarat', short: 'Surat', region: 'Gujarat', coords: [21.1702, 72.8311] },
-  { label: 'Jaipur, Rajasthan', short: 'Jaipur', region: 'Rajasthan', coords: [26.9124, 75.7873] },
-  { label: 'Kolkata, West Bengal', short: 'Kolkata', region: 'West Bengal', coords: [22.5726, 88.3639] },
-  { label: 'Nashik, Maharashtra', short: 'Nashik', region: 'Maharashtra', coords: [19.9975, 73.7898] },
-  { label: 'Nagpur, Maharashtra', short: 'Nagpur', region: 'Maharashtra', coords: [21.1458, 79.0882] },
-  { label: 'Kolhapur, Maharashtra', short: 'Kolhapur', region: 'Maharashtra', coords: [16.705, 74.2433] },
-  { label: 'Sangli, Maharashtra', short: 'Sangli', region: 'Maharashtra', coords: [16.8524, 74.5815] },
-  { label: 'Tasgaon, Sangli, Maharashtra', short: 'Tasgaon', region: 'Sangli, Maharashtra', coords: [17.0333, 74.6] },
-  { label: 'Satara, Maharashtra', short: 'Satara', region: 'Maharashtra', coords: [17.6805, 74.0183] },
-  { label: 'Solapur, Maharashtra', short: 'Solapur', region: 'Maharashtra', coords: [17.6599, 75.9064] },
-  { label: 'Aurangabad, Maharashtra', short: 'Aurangabad', region: 'Maharashtra', coords: [19.8762, 75.3433] },
-  { label: 'Aurangabad, Bihar', short: 'Aurangabad', region: 'Bihar', coords: [24.752, 84.3742] },
-  { label: 'Indore, Madhya Pradesh', short: 'Indore', region: 'Madhya Pradesh', coords: [22.7196, 75.8577] },
-  { label: 'Bhopal, Madhya Pradesh', short: 'Bhopal', region: 'Madhya Pradesh', coords: [23.2599, 77.4126] },
-  { label: 'Vadodara, Gujarat', short: 'Vadodara', region: 'Gujarat', coords: [22.3072, 73.1812] },
-  { label: 'Rajkot, Gujarat', short: 'Rajkot', region: 'Gujarat', coords: [22.3039, 70.8022] },
-  { label: 'Chandigarh, Chandigarh', short: 'Chandigarh', region: 'Chandigarh', coords: [30.7333, 76.7794] },
-  { label: 'Ludhiana, Punjab', short: 'Ludhiana', region: 'Punjab', coords: [30.901, 75.8573] },
-  { label: 'Lucknow, Uttar Pradesh', short: 'Lucknow', region: 'Uttar Pradesh', coords: [26.8467, 80.9462] },
-  { label: 'Kanpur, Uttar Pradesh', short: 'Kanpur', region: 'Uttar Pradesh', coords: [26.4499, 80.3319] },
-  { label: 'Patna, Bihar', short: 'Patna', region: 'Bihar', coords: [25.5941, 85.1376] },
-  { label: 'Kochi, Kerala', short: 'Kochi', region: 'Kerala', coords: [9.9312, 76.2673] },
-];
-
 function formatNominatimItem(item) {
   const addr = item.address || {};
   const specific =
@@ -112,18 +80,11 @@ export default function LocationAutocomplete({
     const q = String(value || '').trim();
     if (!open) return;
 
-    const ql = q.toLowerCase();
     const isPincode = /^\d{6}$/.test(q);
-    const localMatches = q && !isPincode
-      ? POPULAR_INDIAN_PLACES.filter((p) => p.label.toLowerCase().includes(ql)).slice(0, 5)
-      : q
-      ? []
-      : POPULAR_INDIAN_PLACES.slice(0, 6);
-
-    setItems(localMatches);
     setActiveIdx(-1);
 
     if (q.length < 2) {
+      setItems([]);
       setLoading(false);
       return;
     }
@@ -134,22 +95,69 @@ export default function LocationAutocomplete({
       abortRef.current = ctrl;
       setLoading(true);
       try {
-        const searchParams = isPincode
-          ? `format=json&addressdetails=1&countrycodes=in&limit=8&postalcode=${encodeURIComponent(q)}`
-          : `format=json&addressdetails=1&countrycodes=in&limit=8&q=${encodeURIComponent(q)}`;
-        const resp = await fetch(`https://nominatim.openstreetmap.org/search?${searchParams}`, {
-          signal: ctrl.signal,
-        });
-        const data = await resp.json();
-        if (Array.isArray(data)) {
-          const remote = data.map(formatNominatimItem);
-          const merged = [...localMatches];
-          for (const r of remote) {
-            if (!merged.some((m) => m.label.toLowerCase() === r.label.toLowerCase())) {
-              merged.push(r);
+        if (isPincode) {
+          const [postResp, nomResp] = await Promise.allSettled([
+            fetch(`https://api.postalpincode.in/pincode/${q}`, { signal: ctrl.signal }),
+            fetch(
+              `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=in&limit=4&postalcode=${encodeURIComponent(q)}`,
+              { signal: ctrl.signal }
+            ),
+          ]);
+
+          const merged = [];
+          if (postResp.status === 'fulfilled') {
+            const postJson = await postResp.value.json();
+            const offices = postJson?.[0]?.PostOffice;
+            if (Array.isArray(offices)) {
+              for (const po of offices) {
+                const name = String(po.Name || '').trim();
+                const block = String(po.Block || '').trim();
+                const district = String(po.District || '').trim();
+                const state = String(po.State || '').trim();
+                const labelParts = [name];
+                if (block && block !== 'NA' && block.toLowerCase() !== name.toLowerCase()) labelParts.push(block);
+                if (district && district.toLowerCase() !== name.toLowerCase() && district.toLowerCase() !== block.toLowerCase()) {
+                  labelParts.push(district);
+                }
+                if (state) labelParts.push(state);
+                const label = `${labelParts.join(', ')} - ${q}`;
+                const region = [block !== 'NA' ? block : '', district, state, `PIN ${q}`]
+                  .filter(Boolean)
+                  .join(', ');
+                if (!merged.some((m) => m.label.toLowerCase() === label.toLowerCase())) {
+                  merged.push({ label, short: name, region, coords: null });
+                }
+              }
             }
           }
-          setItems(merged.slice(0, 8));
+
+          if (nomResp.status === 'fulfilled') {
+            const nomData = await nomResp.value.json();
+            if (Array.isArray(nomData)) {
+              for (const r of nomData.map(formatNominatimItem)) {
+                if (!merged.some((m) => m.short.toLowerCase() === r.short.toLowerCase())) {
+                  merged.push(r);
+                }
+              }
+            }
+          }
+
+          setItems(merged.slice(0, 12));
+        } else {
+          const searchParams = `format=json&addressdetails=1&countrycodes=in&limit=8&q=${encodeURIComponent(q)}`;
+          const resp = await fetch(`https://nominatim.openstreetmap.org/search?${searchParams}`, {
+            signal: ctrl.signal,
+          });
+          const data = await resp.json();
+          if (Array.isArray(data)) {
+            const merged = [];
+            for (const r of data.map(formatNominatimItem)) {
+              if (!merged.some((m) => m.label.toLowerCase() === r.label.toLowerCase())) {
+                merged.push(r);
+              }
+            }
+            setItems(merged.slice(0, 8));
+          }
         }
       } catch {
         // keep localMatches if offline or aborted
