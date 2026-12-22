@@ -18,6 +18,7 @@ import { api } from '../../api/client';
 import Modal from '../../components/Modal';
 import RippleButton from '../../components/RippleButton';
 import EmptyState from '../../components/EmptyState';
+import LocationAutocomplete from '../../components/LocationAutocomplete';
 import { useToast } from '../../components/Toast';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
@@ -412,8 +413,28 @@ export default function TripsPage() {
       <Modal open={open} onClose={() => setOpen(false)} title="Create & Dispatch Trip">
         <form onSubmit={handleAdd} className="space-y-3">
           <div className="grid sm:grid-cols-2 gap-3">
-            <input required placeholder="Origin City *" value={form.origin} onChange={(e) => setForm({ ...form, origin: e.target.value })} className="h-10 px-3 input-friendly" />
-            <input required placeholder="Destination City *" value={form.destination} onChange={(e) => setForm({ ...form, destination: e.target.value })} className="h-10 px-3 input-friendly" />
+            <LocationAutocomplete
+              required
+              showIcon={false}
+              inputClassName="h-10"
+              placeholder="Origin city, village, or PIN *"
+              value={form.origin}
+              onChange={(val) => setForm((prev) => ({ ...prev, origin: val }))}
+              onSelectLocation={({ label, coords }) =>
+                setForm((prev) => ({ ...prev, origin: label, originCoords: coords }))
+              }
+            />
+            <LocationAutocomplete
+              required
+              showIcon={false}
+              inputClassName="h-10"
+              placeholder="Destination city, village, or PIN *"
+              value={form.destination}
+              onChange={(val) => setForm((prev) => ({ ...prev, destination: val }))}
+              onSelectLocation={({ label, coords }) =>
+                setForm((prev) => ({ ...prev, destination: label, destinationCoords: coords }))
+              }
+            />
             <input required placeholder="Shipper Name *" value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} className="h-10 px-3 input-friendly" />
             <input placeholder="Driver Name" value={form.driverName} onChange={(e) => setForm({ ...form, driverName: e.target.value })} className="h-10 px-3 input-friendly" />
             <input required type="number" placeholder="Fare Amount (₹) *" value={form.fareAmount} onChange={(e) => setForm({ ...form, fareAmount: e.target.value })} className="h-10 px-3 input-friendly" />

@@ -1,6 +1,7 @@
 const express = require('express');
 const { repos, getGlobalSettings, updateGlobalSettings } = require('../utils/dataStore');
 const { computeTripBill } = require('../utils/billing');
+const { estimateRouteDistanceKm } = require('../utils/distance');
 const { protect } = require('../middleware/auth');
 
 const router = express.Router();
@@ -133,12 +134,12 @@ router.post('/track/:code/pay', async (req, res) => {
 // Public load/booking posting from K3 Rides Website
 router.post('/public', async (req, res) => {
   try {
-    const { origin, destination, customerName, customerPhone, vehicleType, loadWeightTons, material, notes } = req.body || {};
+    const { origin, destination, originCoords, destinationCoords, customerName, customerPhone, vehicleType, loadWeightTons, material, notes } = req.body || {};
     if (!origin || !destination || !customerName || !customerPhone) {
       return res.status(400).json({ message: 'Origin, destination, name, and phone are required' });
     }
     const settings = await getGlobalSettings();
-    const estDistance = Math.floor(180 + Math.random() * 520);
+    const estDistance = await estimateRouteDistanceKm(origin, destination, originCoords, destinationCoords);
     const weight = Number(loadWeightTons) || 8;
     const baseDistanceCharge = Math.round(estDistance * 58);
     const weightCharge = Math.round(weight * 320);
@@ -184,12 +185,12 @@ router.get('/', protect, async (req, res) => {
 
 router.post('/', protect, async (req, res) => {
   try {
-    const { origin, destination, customerName, customerPhone, driverName, vehicleType, loadWeightTons, material, fareAmount, status, notes } = req.body || {};
+    const { origin, destination, originCoords, destinationCoords, customerName, customerPhone, driverName, vehicleType, loadWeightTons, material, fareAmount, status, notes } = req.body || {};
     if (!origin || !destination || !customerName || !fareAmount) {
       return res.status(400).json({ message: 'Origin, destination, customer name, and fare are required' });
     }
     const settings = await getGlobalSettings();
-    const distanceKm = Math.floor(150 + Math.random() * 600);
+    const distanceKm = await estimateRouteDistanceKm(origin, destination, originCoords, destinationCoords);
     const weight = Number(loadWeightTons) || 10;
     const bill = computeTripBill(
       { distanceKm, loadWeightTons: weight, fareAmount: Number(fareAmount) },

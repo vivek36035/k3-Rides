@@ -27,6 +27,7 @@ import ThemeSwitcher from '../components/ThemeSwitcher';
 import AnimatedNumber from '../components/AnimatedNumber';
 import RippleButton from '../components/RippleButton';
 import LiveTravelScene from '../components/LiveTravelScene';
+import LocationAutocomplete from '../components/LocationAutocomplete';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 
@@ -677,30 +678,28 @@ export default function HomePage() {
 
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Pickup City *</label>
-                  <div className="relative">
-                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      required
-                      value={form.origin}
-                      onChange={(e) => setForm({ ...form, origin: e.target.value })}
-                      placeholder="e.g., Mumbai, MH"
-                      className="w-full h-11 pl-9 pr-3 input-friendly"
-                    />
-                  </div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Pickup Location / PIN *</label>
+                  <LocationAutocomplete
+                    required
+                    value={form.origin}
+                    onChange={(val) => setForm((prev) => ({ ...prev, origin: val }))}
+                    onSelectLocation={({ label, coords }) =>
+                      setForm((prev) => ({ ...prev, origin: label, originCoords: coords }))
+                    }
+                    placeholder="City, village, or 6-digit PIN (e.g., 411057)"
+                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Drop City *</label>
-                  <div className="relative">
-                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      required
-                      value={form.destination}
-                      onChange={(e) => setForm({ ...form, destination: e.target.value })}
-                      placeholder="e.g., Bengaluru, KA"
-                      className="w-full h-11 pl-9 pr-3 input-friendly"
-                    />
-                  </div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Drop Location / PIN *</label>
+                  <LocationAutocomplete
+                    required
+                    value={form.destination}
+                    onChange={(val) => setForm((prev) => ({ ...prev, destination: val }))}
+                    onSelectLocation={({ label, coords }) =>
+                      setForm((prev) => ({ ...prev, destination: label, destinationCoords: coords }))
+                    }
+                    placeholder="City, village, or 6-digit PIN (e.g., 560001)"
+                  />
                 </div>
               </div>
 

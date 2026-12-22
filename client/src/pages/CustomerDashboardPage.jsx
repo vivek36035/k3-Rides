@@ -18,6 +18,7 @@ import AnimatedNumber from '../components/AnimatedNumber';
 import RippleButton from '../components/RippleButton';
 import Modal from '../components/Modal';
 import EmptyState from '../components/EmptyState';
+import LocationAutocomplete from '../components/LocationAutocomplete';
 import { api, getCustomerToken, setCustomerToken } from '../api/client';
 import { useToast } from '../components/Toast';
 
@@ -258,14 +259,24 @@ export default function CustomerDashboardPage() {
       <Modal open={open} onClose={() => setOpen(false)} title="Book a New Load" subtitle={`Booking for ${customer.company} (${customer.phone})`}>
         <form onSubmit={handleBook} className="space-y-3.5">
           <div className="grid sm:grid-cols-2 gap-3">
-            <div className="relative">
-              <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input required placeholder="Pickup City *" value={form.origin} onChange={(e) => setForm({ ...form, origin: e.target.value })} className="w-full h-11 pl-9 pr-3 input-friendly" />
-            </div>
-            <div className="relative">
-              <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input required placeholder="Drop City *" value={form.destination} onChange={(e) => setForm({ ...form, destination: e.target.value })} className="w-full h-11 pl-9 pr-3 input-friendly" />
-            </div>
+            <LocationAutocomplete
+              required
+              placeholder="Pickup city, village, or PIN *"
+              value={form.origin}
+              onChange={(val) => setForm((prev) => ({ ...prev, origin: val }))}
+              onSelectLocation={({ label, coords }) =>
+                setForm((prev) => ({ ...prev, origin: label, originCoords: coords }))
+              }
+            />
+            <LocationAutocomplete
+              required
+              placeholder="Drop city, village, or PIN *"
+              value={form.destination}
+              onChange={(val) => setForm((prev) => ({ ...prev, destination: val }))}
+              onSelectLocation={({ label, coords }) =>
+                setForm((prev) => ({ ...prev, destination: label, destinationCoords: coords }))
+              }
+            />
           </div>
           <div className="grid sm:grid-cols-3 gap-3">
             <select value={form.vehicleType} onChange={(e) => setForm({ ...form, vehicleType: e.target.value })} className="h-11 px-3 input-friendly">

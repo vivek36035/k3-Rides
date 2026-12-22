@@ -2,6 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { repos, getGlobalSettings } = require('../utils/dataStore');
 const { computeTripBill } = require('../utils/billing');
+const { estimateRouteDistanceKm } = require('../utils/distance');
 const { protect, protectCustomer, generateCustomerToken } = require('../middleware/auth');
 const { verifyAndConsumeOtp } = require('../utils/otpService');
 
@@ -169,12 +170,12 @@ router.post('/me/trips', protectCustomer, async (req, res) => {
       return res.status(403).json({ message: 'Account suspended. Cannot create bookings.' });
     }
 
-    const { origin, destination, vehicleType, loadWeightTons, material, notes } = req.body || {};
+    const { origin, destination, originCoords, destinationCoords, vehicleType, loadWeightTons, material, notes } = req.body || {};
     if (!origin || !destination) {
       return res.status(400).json({ message: 'Pickup and drop cities are required.' });
     }
 
-    const estDistance = Math.floor(180 + Math.random() * 520);
+    const estDistance = await estimateRouteDistanceKm(origin, destination, originCoords, destinationCoords);
     const weight = Number(loadWeightTons) || 8;
     const baseDistanceCharge = Math.round(estDistance * 58);
     const weightCharge = Math.round(weight * 320);
