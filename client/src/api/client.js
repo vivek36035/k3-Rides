@@ -79,6 +79,10 @@ export const api = {
     request('/api/payments/razorpay/order', { method: 'POST', body: JSON.stringify({ bookingCode }) }),
   verifyRazorpayPayment: (payload) =>
     request('/api/payments/razorpay/verify', { method: 'POST', body: JSON.stringify(payload) }),
+  createDriverRazorpayOrder: (tripId) =>
+    request('/api/payments/razorpay/driver-order', { method: 'POST', body: JSON.stringify({ tripId }) }),
+  verifyDriverRazorpayPayment: (payload) =>
+    request('/api/payments/razorpay/driver-verify', { method: 'POST', body: JSON.stringify(payload) }),
   registerDriverPublic: (payload) => request('/api/drivers/register', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Email OTP & Password Reset
@@ -140,7 +144,8 @@ export const api = {
     request(`/api/trips/${id}/status`, { method: 'PATCH', body: JSON.stringify(payload) }),
   markCustomerPaid: (id, method = 'Cash on Delivery') =>
     request(`/api/trips/${id}/mark-customer-paid`, { method: 'POST', body: JSON.stringify({ method }) }),
-  payDriver: (id) => request(`/api/trips/${id}/pay-driver`, { method: 'POST' }),
+  payDriver: (id, method = 'Cash on Delivery') =>
+    request(`/api/trips/${id}/pay-driver`, { method: 'POST', body: JSON.stringify({ method }) }),
   deleteTrip: (id) => request(`/api/trips/${id}`, { method: 'DELETE' }),
 
   // Banners

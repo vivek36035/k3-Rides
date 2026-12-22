@@ -232,12 +232,19 @@ router.get('/me/dashboard', protectDriver, async (req, res) => {
   }
 });
 
-// PATCH /api/drivers/me/gps (Driver toggles live GPS sharing & location)
+// PATCH /api/drivers/me/gps (Driver toggles live GPS sharing, location & optional lat/lng)
 router.patch('/me/gps', protectDriver, async (req, res) => {
   try {
     const updates = {};
     if (req.body.gpsLive !== undefined) updates.gpsLive = Boolean(req.body.gpsLive);
     if (req.body.currentLocation !== undefined) updates.currentLocation = String(req.body.currentLocation).trim();
+    if (req.body.lat !== undefined && req.body.lng !== undefined) {
+      const lat = Number(req.body.lat);
+      const lng = Number(req.body.lng);
+      if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+        updates.gpsCoords = { lat, lng };
+      }
+    }
     const updated = await repos.drivers.updateById(req.driver.id, updates);
     if (!updated) return res.status(404).json({ message: 'Driver not found' });
     return res.json(sanitizeDriver(updated));

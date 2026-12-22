@@ -15,7 +15,6 @@ async function connectDB() {
       serverSelectionTimeoutMS: isAtlas ? 10000 : 3000,
     });
     isConnected = true;
-    console.log(`[DB] Connected to MongoDB${isAtlas ? ' Atlas' : ''}: ${maskUri(uri)}`);
     return true;
   } catch (err) {
     isConnected = false;

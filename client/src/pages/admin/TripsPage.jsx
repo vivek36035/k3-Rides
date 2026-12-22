@@ -9,6 +9,10 @@ import {
   Truck,
   Wallet,
   CreditCard,
+  Smartphone,
+  Banknote,
+  ShieldCheck,
+  AlertCircle,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import Modal from '../../components/Modal';
@@ -18,6 +22,21 @@ import { useToast } from '../../components/Toast';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
+const PAYOUT_METHODS = [
+  {
+    id: 'RAZORPAY',
+    label: 'Pay Online via Razorpay',
+    icon: Smartphone,
+    desc: 'UPI (GPay / PhonePe), Bank Transfer, Cards & Net Banking',
+  },
+  {
+    id: 'Cash on Delivery',
+    label: 'Cash on Delivery',
+    icon: Banknote,
+    desc: 'Settle driver payout directly in cash / offline handover',
+  },
+];
+
 export default function TripsPage() {
   const { showToast } = useToast();
   const [trips, setTrips] = useState([]);
@@ -25,6 +44,10 @@ export default function TripsPage() {
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
+  const [payTrip, setPayTrip] = useState(null);
+  const [payMethod, setPayMethod] = useState('RAZORPAY');
+  const [payConfig, setPayConfig] = useState({ configured: false, mode: null });
+  const [paying, setPaying] = useState(false);
   const [form, setForm] = useState({
     origin: '',
     destination: '',
@@ -65,6 +88,13 @@ export default function TripsPage() {
     load().catch((e) => showToast(e.message, 'error'));
   }, [filter]);
 
+  useEffect(() => {
+    api
+      .getPaymentConfig()
+      .then(setPayConfig)
+      .catch(() => {});
+  }, []);
+
   async function updateStatus(t, status) {
     await api.updateTripStatus(t._id, { status });
     showToast(`Trip ${t.bookingCode} → ${status.toUpperCase()}`);
@@ -81,13 +111,79 @@ export default function TripsPage() {
     }
   }
 
-  async function handlePayDriver(t) {
+  function handlePayDriver(t) {
+    setPayTrip(t);
+    setPayMethod('RAZORPAY');
+  }
+
+  async function confirmPayDriver() {
+    if (!payTrip) return;
+    setPaying(true);
     try {
-      const res = await api.payDriver(t._id);
-      showToast(res.message || `Released payout to ${t.driverName}`);
-      load();
+      if (payMethod === 'Cash on Delivery') {
+        const res = await api.payDriver(payTrip._id, 'Cash on Delivery');
+        showToast(res.message || `Released Cash payout to ${payTrip.driverName}`);
+        setPayTrip(null);
+        load();
+        return;
+      }
+
+      if (!window.Razorpay) {
+        throw new Error('Razorpay Checkout script failed to load. Check your internet connection and refresh.');
+      }
+
+      const targetTrip = payTrip;
+      const order = await api.createDriverRazorpayOrder(targetTrip._id);
+      setPayTrip(null);
+
+      const options = {
+        key: order.keyId,
+        amount: order.amount,
+        currency: order.currency,
+        name: 'K3 Rides',
+        description: order.description,
+        order_id: order.orderId,
+        notes: {
+          bookingCode: order.bookingCode,
+          driverName: order.driverName,
+        },
+        theme: {
+          color: '#5b4bff',
+        },
+        handler: async function (response) {
+          try {
+            const verified = await api.verifyDriverRazorpayPayment({
+              tripId: targetTrip._id,
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            showToast(verified.message || `Released Razorpay payout to ${targetTrip.driverName}`);
+            load();
+          } catch (verifyErr) {
+            showToast(verifyErr.message || 'Driver payout verification failed', 'error');
+          }
+        },
+        modal: {
+          confirm_close: false,
+          escape: true,
+          backdropclose: true,
+          ondismiss: function () {
+            setPaying(false);
+            showToast('Payment window closed', 'info');
+          },
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', function (resp) {
+        showToast(resp?.error?.description || 'Razorpay payout failed', 'error');
+      });
+      rzp.open();
     } catch (err) {
-      showToast(err.message, 'error');
+      showToast(err.message || 'Driver payout failed', 'error');
+    } finally {
+      setPaying(false);
     }
   }
 
@@ -240,9 +336,14 @@ export default function TripsPage() {
                         After {t.commissionRate || 2}% fee ({inr(t.commissionAmount)})
                       </p>
                       {t.driverPayoutStatus === 'paid' ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
-                          <CheckCircle2 className="w-3 h-3" /> Driver Paid
-                        </span>
+                        <div className="space-y-0.5">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
+                            <CheckCircle2 className="w-3 h-3" /> Driver Paid
+                          </span>
+                          {t.driverPayoutMethod && (
+                            <p className="text-[10px] text-slate-400 font-semibold">{t.driverPayoutMethod}</p>
+                          )}
+                        </div>
                       ) : t.driverName && t.driverName !== 'Pending Assignment' && t.status !== 'cancelled' ? (
                         <button
                           onClick={() => handlePayDriver(t)}
@@ -328,6 +429,106 @@ export default function TripsPage() {
             <RippleButton type="submit" className="btn-shine px-5 py-2 rounded-xl bg-brand-gradient text-white text-xs font-bold">Dispatch Now</RippleButton>
           </div>
         </form>
+      </Modal>
+      <Modal
+        open={Boolean(payTrip)}
+        onClose={() => !paying && setPayTrip(null)}
+        title={`Release Driver Payout • ${payTrip?.bookingCode || ''}`}
+      >
+        {payTrip && (
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold text-slate-500">Driver</p>
+                <p className="text-sm font-extrabold text-slate-900">{payTrip.driverName}</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  After {payTrip.commissionRate || 2}% K3 fee ({inr(payTrip.commissionAmount)})
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-[11px] font-bold text-slate-500">Net Payout</p>
+                <p className="text-xl font-extrabold text-emerald-700 tabular-nums">
+                  {inr(payTrip.driverPayoutAmount)}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                Choose Payout Method
+              </p>
+              {PAYOUT_METHODS.map((m) => {
+                const Icon = m.icon;
+                const active = payMethod === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setPayMethod(m.id)}
+                    className={`w-full flex items-center gap-3 p-3.5 rounded-xl border text-left transition ${
+                      active
+                        ? 'border-brand bg-brand-soft/60 ring-2 ring-brand/15'
+                        : 'border-slate-200 hover:border-slate-300 bg-white'
+                    }`}
+                  >
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        active ? 'bg-brand text-white' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-extrabold text-slate-900">{m.label}</p>
+                      <p className="text-xs text-slate-500">{m.desc}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {!payConfig.configured && payMethod === 'RAZORPAY' && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-extrabold">Razorpay API Keys Not Configured</p>
+                  <p className="mt-0.5">
+                    Add <code className="font-mono font-bold">RAZORPAY_KEY_ID</code> and{' '}
+                    <code className="font-mono font-bold">RAZORPAY_KEY_SECRET</code> in{' '}
+                    <code className="font-mono font-bold">server/.env</code> or choose Cash on Delivery.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                {payConfig.configured && payMethod === 'RAZORPAY'
+                  ? `Razorpay ${payConfig.mode === 'live' ? 'Live' : 'Test'} Mode`
+                  : 'Logs directly to Wallet & Ledger'}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={paying}
+                  onClick={() => setPayTrip(null)}
+                  className="btn-press px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <RippleButton
+                  type="button"
+                  disabled={paying}
+                  onClick={confirmPayDriver}
+                  className="btn-shine px-5 py-2 rounded-xl bg-brand-gradient text-white text-xs font-bold disabled:opacity-60"
+                >
+                  {paying ? 'Processing...' : `Pay ${inr(payTrip.driverPayoutAmount)}`}
+                </RippleButton>
+              </div>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

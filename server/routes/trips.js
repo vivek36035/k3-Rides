@@ -42,6 +42,7 @@ router.get('/track/:code', async (req, res) => {
           vehicleType: driver.vehicleType,
           currentLocation: driver.currentLocation,
           gpsLive: Boolean(driver.gpsLive),
+          gpsCoords: driver.gpsCoords || null,
           rating: driver.rating || 4.8,
           verified: driver.kycStatus === 'approved',
         };
@@ -269,11 +270,13 @@ router.post('/:id/pay-driver', protect, async (req, res) => {
       return res.status(400).json({ message: 'Driver payout has already been released.' });
     }
 
+    const method = String(req.body?.method || 'Cash on Delivery').trim() || 'Cash on Delivery';
     const bill = computeTripBill(trip, settings.globalCommissionRate);
     const payoutRef = `OUT-K3-${Math.floor(100000 + Math.random() * 900000)}`;
     const updated = await repos.trips.updateById(trip._id, {
       ...bill,
       driverPayoutStatus: 'paid',
+      driverPayoutMethod: method,
       driverPaidAt: new Date().toISOString(),
       driverPayoutRef: payoutRef,
     });
@@ -285,7 +288,7 @@ router.post('/:id/pay-driver', protect, async (req, res) => {
       type: 'debit',
       amount: bill.driverPayoutAmount,
       status: 'settled',
-      note: `Driver net payout for ${trip.bookingCode} (after ₹${bill.commissionAmount} K3 fee)`,
+      note: `Driver net payout for ${trip.bookingCode} via ${method} (after ₹${bill.commissionAmount} K3 fee)`,
     });
 
     return res.json({

@@ -56,9 +56,31 @@ export default function DriverDashboardPage() {
   async function toggleGps() {
     try {
       const next = !data.driver.gpsLive;
-      const updated = await api.driverUpdateGps({ gpsLive: next, currentLocation: locationInput });
+      const payload = { gpsLive: next, currentLocation: locationInput };
+
+      if (next && navigator.geolocation) {
+        await new Promise((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              payload.lat = pos.coords.latitude;
+              payload.lng = pos.coords.longitude;
+              resolve();
+            },
+            () => resolve(),
+            { timeout: 3500 }
+          );
+        });
+      }
+
+      const updated = await api.driverUpdateGps(payload);
       setData((prev) => ({ ...prev, driver: updated }));
-      showToast(`Live GPS ${next ? 'started' : 'paused'}`);
+      showToast(
+        next
+          ? payload.lat
+            ? 'Live GPS started with real coordinates!'
+            : 'Live GPS started!'
+          : 'Live GPS paused'
+      );
     } catch (err) {
       showToast(err.message, 'error');
     }

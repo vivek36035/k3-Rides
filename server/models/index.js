@@ -30,6 +30,10 @@ const driverSchema = new mongoose.Schema(
     isBlocked: { type: Boolean, default: false },
     rejectionReason: { type: String, default: '' },
     currentLocation: { type: String, default: 'NH-48 Highway' },
+    gpsCoords: {
+      lat: { type: Number, default: null },
+      lng: { type: Number, default: null },
+    },
     documents: {
       aadhaarFileName: { type: String, default: '' },
       licenseFileName: { type: String, default: '' },
@@ -102,6 +106,7 @@ const tripSchema = new mongoose.Schema(
     razorpayOrderId: { type: String, default: '' },
     razorpayPaymentId: { type: String, default: '' },
     driverPayoutStatus: { type: String, enum: ['unpaid', 'paid'], default: 'unpaid' },
+    driverPayoutMethod: { type: String, default: '' },
     driverPaidAt: { type: String, default: '' },
     driverPayoutRef: { type: String, default: '' },
     status: { type: String, enum: ['live', 'pending', 'completed', 'cancelled'], default: 'pending' },

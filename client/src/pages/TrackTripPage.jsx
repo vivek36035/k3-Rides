@@ -26,6 +26,7 @@ import K3Logo from '../components/K3Logo';
 import ThemeSwitcher from '../components/ThemeSwitcher';
 import RippleButton from '../components/RippleButton';
 import Modal from '../components/Modal';
+import LiveRouteMap from '../components/LiveRouteMap';
 import { useToast } from '../components/Toast';
 import { api } from '../api/client';
 
@@ -99,6 +100,18 @@ export default function TrackTripPage() {
       .catch(() => {});
   }, []);
 
+  // Poll live trip coordinates/status every 8s when active
+  useEffect(() => {
+    if (!trip?.bookingCode || trip.status === 'completed' || trip.status === 'cancelled') return;
+    const id = setInterval(() => {
+      api
+        .trackTrip(trip.bookingCode)
+        .then((fresh) => setTrip(fresh))
+        .catch(() => {});
+    }, 8000);
+    return () => clearInterval(id);
+  }, [trip?.bookingCode, trip?.status]);
+
   function handleSubmit(e) {
     e.preventDefault();
     lookupTrip(codeInput);
@@ -156,7 +169,11 @@ export default function TrackTripPage() {
           }
         },
         modal: {
+          confirm_close: false,
+          escape: true,
+          backdropclose: true,
           ondismiss: function () {
+            setPaying(false);
             showToast('Payment window closed', 'info');
           },
         },
@@ -350,6 +367,9 @@ export default function TrackTripPage() {
                 </div>
               </div>
             </div>
+
+            {/* Swiggy-Style Interactive Live Highway Map */}
+            {!isCancelled && <LiveRouteMap trip={trip} />}
 
             {/* Itemized Bill & Payment Card (prints ONLY this clean invoice!) */}
             <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xl p-6 sm:p-8 print:shadow-none print:border-slate-300 print:rounded-xl">
