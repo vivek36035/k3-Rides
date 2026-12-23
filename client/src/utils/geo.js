@@ -31,30 +31,67 @@ const CITY_COORDS = {
 };
 
 export async function geocodeCity(rawName) {
-  const full = String(rawName || '')
-    .replace(/\s*-\s*\d{6}$/, '')
-    .trim();
-  const hasQualifier = full.includes(',');
-  const clean = full.split(',')[0].trim().toLowerCase();
+  const raw = String(rawName || '').trim();
+  const pinMatch = raw.match(/\b(\d{6})\b/);
+  const pin = pinMatch ? pinMatch[1] : '';
+  const full = raw.replace(/\s*-\s*\d{6}$/, '').trim();
+  const parts = full.split(',').map((p) => p.trim()).filter(Boolean);
+  const firstClean = (parts[0] || '').toLowerCase();
 
-  if (!hasQualifier && CITY_COORDS[clean]) return CITY_COORDS[clean];
+  if (parts.length === 1 && CITY_COORDS[firstClean]) return CITY_COORDS[firstClean];
 
-  // Free OpenStreetMap Nominatim geocoding for any city, town, or village in India
-  try {
-    const q = encodeURIComponent(`${full}, India`);
-    const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`);
-    const data = await resp.json();
-    if (Array.isArray(data) && data[0]) {
-      return [Number(data[0].lat), Number(data[0].lon)];
+  // Build progressive candidates so rural villages (e.g., "Dongarsoni, Tasgaon, Sangli, Maharashtra")
+  // resolve accurately instead of falling back to Mumbai
+  const candidates = [];
+  if (full) candidates.push(full);
+  if (parts.length >= 3) {
+    candidates.push([parts[0], parts[parts.length - 2], parts[parts.length - 1]].join(', '));
+  }
+  for (let i = 1; i < parts.length; i++) {
+    const sub = parts.slice(i).join(', ');
+    if (sub && parts.length - i >= 2) candidates.push(sub);
+  }
+  if (parts.length >= 2) candidates.push(parts[0]);
+  const uniqueCandidates = [...new Set(candidates)];
+
+  for (const candidate of uniqueCandidates) {
+    try {
+      const q = encodeURIComponent(`${candidate}, India`);
+      const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&countrycodes=in&limit=1&q=${q}`);
+      const data = await resp.json();
+      if (Array.isArray(data) && data[0]) {
+        return [Number(data[0].lat), Number(data[0].lon)];
+      }
+    } catch {
+      break;
     }
-  } catch {
-    // ignore offline/rate errors
   }
 
-  if (CITY_COORDS[clean]) return CITY_COORDS[clean];
+  // Try PIN code directly if present
+  if (pin) {
+    try {
+      const resp = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&countrycodes=in&limit=1&postalcode=${encodeURIComponent(pin)}`
+      );
+      const data = await resp.json();
+      if (Array.isArray(data) && data[0]) {
+        return [Number(data[0].lat), Number(data[0].lon)];
+      }
+    } catch {
+      // ignore offline/rate errors
+    }
+  }
 
-  for (const [key, coords] of Object.entries(CITY_COORDS)) {
-    if (clean.includes(key) || key.includes(clean)) return coords;
+  // Offline/fallback: match ANY part (village, taluka, district) in CITY_COORDS
+  for (const part of parts) {
+    const key = part.toLowerCase();
+    if (CITY_COORDS[key]) return CITY_COORDS[key];
+  }
+  for (const part of parts) {
+    const pLow = part.toLowerCase();
+    for (const [key, coords] of Object.entries(CITY_COORDS)) {
+      if (pLow.includes(key) || key.includes(pLow)) return coords;
+    }
   }
 
   return [19.076, 72.8777];

@@ -47,7 +47,7 @@ export default function LiveRouteMap({ trip }) {
   const prevGpsRef = useRef(false);
 
   const [routeMeta, setRouteMeta] = useState({ distanceKm: trip?.distanceKm || 320, durationMin: 260, ready: false, start: null, end: null });
-  const [demoMode, setDemoMode] = useState(() => !Boolean(trip?.driver?.gpsLive && trip?.driver?.gpsCoords?.lat != null));
+  const [demoMode, setDemoMode] = useState(false);
   const [playing, setPlaying] = useState(true);
   const [fast, setFast] = useState(false);
   const [progressIdx, setProgressIdx] = useState(0);
@@ -119,6 +119,13 @@ export default function LiveRouteMap({ trip }) {
           animPts.push([p1[0] + (p2[0] - p1[0]) * frac, p1[1] + (p2[1] - p1[1]) * frac]);
         }
       }
+      // Guarantee animation points always travel Pickup (res.start) -> Drop (res.end)
+      if (animPts.length >= 2 && res.start && res.end) {
+        const dist = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2;
+        if (dist(animPts[0], res.end) < dist(animPts[0], res.start)) {
+          animPts = [...animPts].reverse();
+        }
+      }
       routePointsRef.current = animPts;
 
       // Draw route shadow + Swiggy-style green road line after pickup (purple before pickup)
@@ -137,17 +144,21 @@ export default function LiveRouteMap({ trip }) {
       const initialTruckPos =
         trip.status === 'completed'
           ? res.end
-          : !demoMode && hasRealDriverGps
+          : hasRealDriverGps
           ? [trip.driver.gpsCoords.lat, trip.driver.gpsCoords.lng]
-          : animPts[Math.min(Math.floor(animPts.length * 0.15), animPts.length - 1)];
+          : res.start;
 
       const marker = L.marker(initialTruckPos, { icon: createTruckIcon(), zIndexOffset: 500 }).addTo(map);
       truckMarkerRef.current = marker;
 
-      const bounds = L.latLngBounds([res.start, res.end, ...rawPts]);
+      const bounds = L.latLngBounds(
+        hasRealDriverGps
+          ? [res.start, res.end, [trip.driver.gpsCoords.lat, trip.driver.gpsCoords.lng], ...rawPts]
+          : [res.start, res.end, ...rawPts]
+      );
       map.fitBounds(bounds, { padding: [46, 46] });
 
-      setProgressIdx(trip.status === 'completed' ? animPts.length - 1 : Math.floor(animPts.length * 0.15));
+      setProgressIdx(trip.status === 'completed' ? animPts.length - 1 : 0);
       setRouteMeta({
         distanceKm: res.distanceKm || trip.distanceKm || 320,
         durationMin: res.durationMin || Math.round(((res.distanceKm || trip.distanceKm || 320) / 62) * 60),
@@ -177,7 +188,11 @@ export default function LiveRouteMap({ trip }) {
     const intervalMs = fast ? 120 : 280;
     const id = setInterval(() => {
       setProgressIdx((prev) => {
-        const next = prev + 1 >= pts.length ? 0 : prev + 1;
+        const next = prev + 1;
+        if (next >= pts.length) {
+          setPlaying(false);
+          return pts.length - 1;
+        }
         if (truckMarkerRef.current && pts[next]) {
           truckMarkerRef.current.setLatLng(pts[next]);
         }
@@ -197,14 +212,17 @@ export default function LiveRouteMap({ trip }) {
     });
   }, [trip?.status]);
 
-  // Snap to real GPS coordinates when Real GPS mode is active
+  // Snap to real GPS coordinates when Real GPS mode is active (including right after route finishes loading)
   useEffect(() => {
-    if (!demoMode && hasRealDriverGps && truckMarkerRef.current) {
+    if (!routeMeta.ready || demoMode || !truckMarkerRef.current) return;
+    if (hasRealDriverGps) {
       const pos = [trip.driver.gpsCoords.lat, trip.driver.gpsCoords.lng];
       truckMarkerRef.current.setLatLng(pos);
       mapRef.current?.panTo(pos, { animate: true });
+    } else if (trip?.status !== 'completed' && routeMeta.start) {
+      truckMarkerRef.current.setLatLng(routeMeta.start);
     }
-  }, [demoMode, hasRealDriverGps, trip?.driver?.gpsCoords?.lat, trip?.driver?.gpsCoords?.lng]);
+  }, [routeMeta.ready, routeMeta.start, demoMode, hasRealDriverGps, trip?.status, trip?.driver?.gpsCoords?.lat, trip?.driver?.gpsCoords?.lng]);
 
   function haversineKm(a, b) {
     if (!a || !b) return 0;
@@ -272,7 +290,14 @@ export default function LiveRouteMap({ trip }) {
           <div className="inline-flex p-1 rounded-xl bg-slate-100 text-[11px] font-bold">
             <button
               type="button"
-              onClick={() => setDemoMode(true)}
+              onClick={() => {
+                setDemoMode(true);
+                setProgressIdx(0);
+                setPlaying(true);
+                if (truckMarkerRef.current && routePointsRef.current[0]) {
+                  truckMarkerRef.current.setLatLng(routePointsRef.current[0]);
+                }
+              }}
               className={`px-3 py-1.5 rounded-lg transition-all ${
                 demoMode ? 'bg-brand-gradient text-white shadow-sm' : 'text-slate-600'
               }`}
@@ -305,7 +330,14 @@ export default function LiveRouteMap({ trip }) {
               </button>
               <button
                 type="button"
-                onClick={() => setPlaying((v) => !v)}
+                onClick={() => {
+                  const pts = routePointsRef.current;
+                  if (!playing && pts.length > 1 && progressIdx >= pts.length - 1) {
+                    setProgressIdx(0);
+                    truckMarkerRef.current?.setLatLng(pts[0]);
+                  }
+                  setPlaying((v) => !v);
+                }}
                 className="btn-press w-8 h-8 rounded-xl bg-slate-900 text-white flex items-center justify-center"
                 title={playing ? 'Pause simulation' : 'Play simulation'}
               >
