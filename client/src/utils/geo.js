@@ -31,20 +31,17 @@ const CITY_COORDS = {
 };
 
 export async function geocodeCity(rawName) {
-  const clean = String(rawName || '')
-    .split(',')[0]
-    .trim()
-    .toLowerCase();
+  const full = String(rawName || '')
+    .replace(/\s*-\s*\d{6}$/, '')
+    .trim();
+  const hasQualifier = full.includes(',');
+  const clean = full.split(',')[0].trim().toLowerCase();
 
-  if (CITY_COORDS[clean]) return CITY_COORDS[clean];
+  if (!hasQualifier && CITY_COORDS[clean]) return CITY_COORDS[clean];
 
-  for (const [key, coords] of Object.entries(CITY_COORDS)) {
-    if (clean.includes(key) || key.includes(clean)) return coords;
-  }
-
-  // Fallback to free OpenStreetMap Nominatim geocoding for any town in India
+  // Free OpenStreetMap Nominatim geocoding for any city, town, or village in India
   try {
-    const q = encodeURIComponent(`${rawName}, India`);
+    const q = encodeURIComponent(`${full}, India`);
     const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`);
     const data = await resp.json();
     if (Array.isArray(data) && data[0]) {
@@ -52,6 +49,12 @@ export async function geocodeCity(rawName) {
     }
   } catch {
     // ignore offline/rate errors
+  }
+
+  if (CITY_COORDS[clean]) return CITY_COORDS[clean];
+
+  for (const [key, coords] of Object.entries(CITY_COORDS)) {
+    if (clean.includes(key) || key.includes(clean)) return coords;
   }
 
   return [19.076, 72.8777];

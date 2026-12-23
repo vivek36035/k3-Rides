@@ -99,8 +99,8 @@ export const api = {
     request('/api/drivers/me/gps', { method: 'PATCH', body: JSON.stringify(payload) }, 'driver'),
   driverAcceptTrip: (tripId) =>
     request(`/api/drivers/me/trips/${tripId}/accept`, { method: 'POST' }, 'driver'),
-  driverUpdateTripStatus: (tripId, status) =>
-    request(`/api/drivers/me/trips/${tripId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }, 'driver'),
+  driverUpdateTripStatus: (tripId, status, otp = '') =>
+    request(`/api/drivers/me/trips/${tripId}/status`, { method: 'PATCH', body: JSON.stringify({ status, otp }) }, 'driver'),
 
   // Customer Portal
   customerRegister: (payload) =>

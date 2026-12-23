@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Play, Pause, Navigation, Radio, Gauge, Clock, MapPin } from 'lucide-react';
+import { Play, Pause, Navigation, Radio, Gauge, Clock, MapPin, AlertTriangle } from 'lucide-react';
 import { fetchHighwayRoute } from '../utils/geo';
+import { useToast } from './Toast';
 
 function createPinIcon(label, bgGradient) {
   return L.divIcon({
@@ -37,13 +38,16 @@ function createTruckIcon() {
 }
 
 export default function LiveRouteMap({ trip }) {
+  const { showToast } = useToast();
   const mapElRef = useRef(null);
   const mapRef = useRef(null);
   const truckMarkerRef = useRef(null);
+  const routeLineRef = useRef(null);
   const routePointsRef = useRef([]);
+  const prevGpsRef = useRef(false);
 
-  const [routeMeta, setRouteMeta] = useState({ distanceKm: trip?.distanceKm || 320, durationMin: 260, ready: false });
-  const [demoMode, setDemoMode] = useState(true);
+  const [routeMeta, setRouteMeta] = useState({ distanceKm: trip?.distanceKm || 320, durationMin: 260, ready: false, start: null, end: null });
+  const [demoMode, setDemoMode] = useState(() => !Boolean(trip?.driver?.gpsLive && trip?.driver?.gpsCoords?.lat != null));
   const [playing, setPlaying] = useState(true);
   const [fast, setFast] = useState(false);
   const [progressIdx, setProgressIdx] = useState(0);
@@ -52,6 +56,24 @@ export default function LiveRouteMap({ trip }) {
     Boolean(trip?.driver?.gpsLive) &&
     trip?.driver?.gpsCoords?.lat != null &&
     trip?.driver?.gpsCoords?.lng != null;
+
+  useEffect(() => {
+    if (hasRealDriverGps) {
+      setDemoMode(false);
+    } else if (prevGpsRef.current && !demoMode) {
+      showToast('Driver turned off live GPS sharing.', 'info');
+    }
+    prevGpsRef.current = hasRealDriverGps;
+  }, [hasRealDriverGps]);
+
+  function handleSwitchToRealGps() {
+    setDemoMode(false);
+    if (!trip?.driver) {
+      showToast('No driver assigned yet. Live GPS will appear after a driver accepts.', 'info');
+    } else if (!hasRealDriverGps) {
+      showToast(`${trip.driver.name || 'Driver'} has GPS turned off right now.`, 'info');
+    }
+  }
 
   // Initialize Leaflet map and fetch highway route
   useEffect(() => {
@@ -73,15 +95,40 @@ export default function LiveRouteMap({ trip }) {
     }).addTo(map);
 
     mapRef.current = map;
+    setTimeout(() => map.invalidateSize(), 250);
 
     let cancelled = false;
     fetchHighwayRoute(trip.origin, trip.destination).then((res) => {
       if (cancelled || !mapRef.current) return;
-      routePointsRef.current = res.points;
 
-      // Draw route shadow + vibrant gradient-like polyline
-      L.polyline(res.points, { color: '#1e1b4b', weight: 7, opacity: 0.16 }).addTo(map);
-      L.polyline(res.points, { color: '#5b4bff', weight: 4.5, opacity: 0.92 }).addTo(map);
+      // Normalize polyline to ~100 smooth animation steps so short routes never blink 0% <-> 100%
+      const rawPts = Array.isArray(res.points) && res.points.length ? res.points : [res.start, res.end];
+      let animPts = rawPts;
+      if (rawPts.length > 140) {
+        const step = rawPts.length / 140;
+        animPts = Array.from({ length: 141 }, (_, i) => rawPts[Math.min(rawPts.length - 1, Math.floor(i * step))]);
+      } else if (rawPts.length >= 2 && rawPts.length < 60) {
+        const targetSteps = 80;
+        animPts = [];
+        for (let i = 0; i <= targetSteps; i++) {
+          const pos = (i / targetSteps) * (rawPts.length - 1);
+          const idx = Math.floor(pos);
+          const frac = pos - idx;
+          const p1 = rawPts[idx];
+          const p2 = rawPts[Math.min(rawPts.length - 1, idx + 1)];
+          animPts.push([p1[0] + (p2[0] - p1[0]) * frac, p1[1] + (p2[1] - p1[1]) * frac]);
+        }
+      }
+      routePointsRef.current = animPts;
+
+      // Draw route shadow + Swiggy-style green road line after pickup (purple before pickup)
+      const isPickedUp = trip.status === 'live' || trip.status === 'completed';
+      L.polyline(rawPts, { color: isPickedUp ? '#064e3b' : '#1e1b4b', weight: 8, opacity: 0.18 }).addTo(map);
+      routeLineRef.current = L.polyline(rawPts, {
+        color: isPickedUp ? '#10b981' : '#5b4bff',
+        weight: 5,
+        opacity: 0.95,
+      }).addTo(map);
 
       // Origin & Destination Pins
       L.marker(res.start, { icon: createPinIcon(`Pickup: ${trip.origin.split(',')[0]}`, '#059669') }).addTo(map);
@@ -92,19 +139,21 @@ export default function LiveRouteMap({ trip }) {
           ? res.end
           : !demoMode && hasRealDriverGps
           ? [trip.driver.gpsCoords.lat, trip.driver.gpsCoords.lng]
-          : res.points[Math.min(Math.floor(res.points.length * 0.2), res.points.length - 1)];
+          : animPts[Math.min(Math.floor(animPts.length * 0.15), animPts.length - 1)];
 
       const marker = L.marker(initialTruckPos, { icon: createTruckIcon(), zIndexOffset: 500 }).addTo(map);
       truckMarkerRef.current = marker;
 
-      const bounds = L.latLngBounds([res.start, res.end, ...res.points]);
+      const bounds = L.latLngBounds([res.start, res.end, ...rawPts]);
       map.fitBounds(bounds, { padding: [46, 46] });
 
-      setProgressIdx(trip.status === 'completed' ? res.points.length - 1 : Math.floor(res.points.length * 0.15));
+      setProgressIdx(trip.status === 'completed' ? animPts.length - 1 : Math.floor(animPts.length * 0.15));
       setRouteMeta({
         distanceKm: res.distanceKm || trip.distanceKm || 320,
         durationMin: res.durationMin || Math.round(((res.distanceKm || trip.distanceKm || 320) / 62) * 60),
         ready: true,
+        start: res.start,
+        end: res.end,
       });
     });
 
@@ -123,9 +172,9 @@ export default function LiveRouteMap({ trip }) {
       return;
     }
     const pts = routePointsRef.current;
-    if (!pts.length) return;
+    if (pts.length < 2) return;
 
-    const intervalMs = fast ? 65 : 150;
+    const intervalMs = fast ? 120 : 280;
     const id = setInterval(() => {
       setProgressIdx((prev) => {
         const next = prev + 1 >= pts.length ? 0 : prev + 1;
@@ -139,23 +188,60 @@ export default function LiveRouteMap({ trip }) {
     return () => clearInterval(id);
   }, [routeMeta.ready, demoMode, playing, fast, trip?.status]);
 
+  // Update route line to green immediately when trip moves from pending -> live (after pickup)
+  useEffect(() => {
+    if (!routeLineRef.current) return;
+    const isPickedUp = trip?.status === 'live' || trip?.status === 'completed';
+    routeLineRef.current.setStyle({
+      color: isPickedUp ? '#10b981' : '#5b4bff',
+    });
+  }, [trip?.status]);
+
   // Snap to real GPS coordinates when Real GPS mode is active
   useEffect(() => {
     if (!demoMode && hasRealDriverGps && truckMarkerRef.current) {
-      truckMarkerRef.current.setLatLng([trip.driver.gpsCoords.lat, trip.driver.gpsCoords.lng]);
+      const pos = [trip.driver.gpsCoords.lat, trip.driver.gpsCoords.lng];
+      truckMarkerRef.current.setLatLng(pos);
+      mapRef.current?.panTo(pos, { animate: true });
     }
   }, [demoMode, hasRealDriverGps, trip?.driver?.gpsCoords?.lat, trip?.driver?.gpsCoords?.lng]);
 
-  const totalPts = Math.max(1, routePointsRef.current.length - 1);
-  const pct =
-    trip?.status === 'completed'
-      ? 100
-      : demoMode
-      ? Math.min(100, Math.round((progressIdx / totalPts) * 100))
-      : 50;
+  function haversineKm(a, b) {
+    if (!a || !b) return 0;
+    const toRad = (d) => (d * Math.PI) / 180;
+    const R = 6371;
+    const dLat = toRad(b[0] - a[0]);
+    const dLon = toRad(b[1] - a[1]);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  }
 
-  const remainingKm = Math.max(0, Math.round(routeMeta.distanceKm * (1 - pct / 100)));
-  const remainingMin = Math.max(0, Math.round(routeMeta.durationMin * (1 - pct / 100)));
+  const totalPts = Math.max(1, routePointsRef.current.length - 1);
+  let pct = 0;
+  let remainingKm = routeMeta.distanceKm;
+  let headingToPickup = false;
+
+  if (trip?.status === 'completed') {
+    pct = 100;
+    remainingKm = 0;
+  } else if (!demoMode && hasRealDriverGps && trip?.status === 'pending' && routeMeta.start) {
+    headingToPickup = true;
+    const livePos = [trip.driver.gpsCoords.lat, trip.driver.gpsCoords.lng];
+    remainingKm = Math.round(haversineKm(livePos, routeMeta.start) * 1.2);
+    pct = 0;
+  } else if (!demoMode && hasRealDriverGps && routeMeta.end) {
+    const livePos = [trip.driver.gpsCoords.lat, trip.driver.gpsCoords.lng];
+    remainingKm = Math.round(haversineKm(livePos, routeMeta.end) * 1.2);
+    const total = Math.max(1, routeMeta.distanceKm);
+    pct = Math.max(0, Math.min(99, Math.round(((total - remainingKm) / total) * 100)));
+  } else if (demoMode) {
+    pct = Math.min(100, Math.round((progressIdx / totalPts) * 100));
+    remainingKm = Math.max(0, Math.round(routeMeta.distanceKm * (1 - pct / 100)));
+  }
+
+  const remainingMin = headingToPickup
+    ? Math.max(0, Math.round((remainingKm / 45) * 60))
+    : Math.max(0, Math.round(routeMeta.durationMin * (1 - pct / 100)));
   const etaHours = Math.floor(remainingMin / 60);
   const etaMins = remainingMin % 60;
   const speed = trip?.status === 'completed' ? 0 : playing ? (fast ? 92 : 68) : 0;
@@ -195,7 +281,7 @@ export default function LiveRouteMap({ trip }) {
             </button>
             <button
               type="button"
-              onClick={() => setDemoMode(false)}
+              onClick={handleSwitchToRealGps}
               className={`px-3 py-1.5 rounded-lg transition-all inline-flex items-center gap-1 ${
                 !demoMode ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600'
               }`}
@@ -230,6 +316,27 @@ export default function LiveRouteMap({ trip }) {
         </div>
       </div>
 
+      {/* Notice Banner when Real GPS is selected but driver GPS is OFF */}
+      {!demoMode && !hasRealDriverGps && trip?.status !== 'completed' && trip?.status !== 'cancelled' && (
+        <div className="px-5 sm:px-6 py-2.5 bg-amber-50 border-b border-amber-200/80 flex items-center justify-between gap-3 text-xs text-amber-900">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              {!trip?.driver
+                ? 'No driver assigned yet — live GPS will activate once a driver accepts this load.'
+                : `${trip.driver.name || 'Driver'} has turned off Live GPS. Waiting for driver to enable GPS sharing.`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDemoMode(true)}
+            className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-200/70 hover:bg-amber-200 text-amber-950 font-bold text-[11px] transition"
+          >
+            Watch Demo
+          </button>
+        </div>
+      )}
+
       {/* Leaflet Map Canvas */}
       <div ref={mapElRef} className="w-full h-[310px] sm:h-[360px] z-10" />
 
@@ -238,11 +345,17 @@ export default function LiveRouteMap({ trip }) {
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
             <MapPin className="w-4 h-4 text-brand" />
-            {remainingKm} km remaining
+            {headingToPickup
+              ? `${remainingKm} km away from Pickup`
+              : `${remainingKm} km remaining`}
           </span>
           <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
             <Clock className="w-4 h-4 text-orange-500" />
-            ETA: {trip?.status === 'completed' ? 'Arrived' : `${etaHours}h ${etaMins}m`}
+            {trip?.status === 'completed'
+              ? 'ETA: Arrived'
+              : headingToPickup
+              ? `Pickup ETA: ${etaHours}h ${etaMins}m`
+              : `ETA: ${etaHours}h ${etaMins}m`}
           </span>
           <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
             <Gauge className="w-4 h-4 text-emerald-600" />

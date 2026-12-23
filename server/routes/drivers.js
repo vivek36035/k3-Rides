@@ -14,6 +14,12 @@ function sanitizeDriver(d) {
   return { ...safe, hasPortalPassword: Boolean(passwordHash) };
 }
 
+function sanitizeTripForDriver(t) {
+  if (!t) return null;
+  const { pickupOtp, dropOtp, ...safe } = t;
+  return safe;
+}
+
 function normalizePhone(p) {
   return String(p || '').replace(/[^\d]/g, '').slice(-10);
 }
@@ -190,7 +196,7 @@ router.get('/me/dashboard', protectDriver, async (req, res) => {
 
     const myTrips = allTrips
       .filter((t) => String(t.driverName || '').toLowerCase() === String(driver.name || '').toLowerCase())
-      .map((t) => ({ ...t, ...computeTripBill(t, settings.globalCommissionRate) }));
+      .map((t) => sanitizeTripForDriver({ ...t, ...computeTripBill(t, settings.globalCommissionRate) }));
 
     const activeTrips = myTrips.filter((t) => t.status === 'live' || t.status === 'pending').length;
     const completedTrips = myTrips.filter((t) => t.status === 'completed').length;
@@ -211,7 +217,7 @@ router.get('/me/dashboard', protectDriver, async (req, res) => {
           t.status === 'pending' &&
           (!t.driverName || t.driverName === 'Pending Assignment')
       )
-      .map((t) => ({ ...t, ...computeTripBill(t, settings.globalCommissionRate) }));
+      .map((t) => sanitizeTripForDriver({ ...t, ...computeTripBill(t, settings.globalCommissionRate) }));
 
     return res.json({
       driver: sanitizeDriver(driver),
@@ -281,22 +287,24 @@ router.post('/me/trips/:tripId/accept', protectDriver, async (req, res) => {
     const updated = await repos.trips.updateById(trip._id, {
       ...bill,
       driverName: driver.name,
+      pickupOtp: trip.pickupOtp || String(Math.floor(1000 + Math.random() * 9000)),
+      dropOtp: trip.dropOtp || String(Math.floor(1000 + Math.random() * 9000)),
       status: 'pending',
     });
 
     return res.json({
-      message: `Load ${trip.bookingCode} accepted! Click "Start Trip" when you begin pickup.`,
-      trip: updated,
+      message: `Load ${trip.bookingCode} accepted! Ask customer for Pickup OTP when you arrive.`,
+      trip: sanitizeTripForDriver(updated),
     });
   } catch (err) {
     return res.status(500).json({ message: 'Could not accept load', error: err.message });
   }
 });
 
-// PATCH /api/drivers/me/trips/:tripId/status (Driver starts or delivers assigned trip)
+// PATCH /api/drivers/me/trips/:tripId/status (Driver starts or delivers assigned trip with Customer OTP)
 router.patch('/me/trips/:tripId/status', protectDriver, async (req, res) => {
   try {
-    const { status } = req.body || {};
+    const { status, otp } = req.body || {};
     if (!['live', 'completed'].includes(status)) {
       return res.status(400).json({ message: 'Drivers can only mark a trip live or completed.' });
     }
@@ -306,8 +314,21 @@ router.patch('/me/trips/:tripId/status', protectDriver, async (req, res) => {
     if (String(trip.driverName || '').toLowerCase() !== String(driver.name || '').toLowerCase()) {
       return res.status(403).json({ message: 'This trip is not assigned to you.' });
     }
+
+    const enteredOtp = String(otp || '').trim();
+    if (status === 'live' && trip.pickupOtp && enteredOtp !== String(trip.pickupOtp)) {
+      return res.status(400).json({
+        message: 'Invalid Pickup OTP. Ask the customer for their 4-digit Pickup OTP.',
+      });
+    }
+    if (status === 'completed' && trip.dropOtp && enteredOtp !== String(trip.dropOtp)) {
+      return res.status(400).json({
+        message: 'Invalid Drop OTP. Ask the customer for their 4-digit Delivery/Drop OTP.',
+      });
+    }
+
     const updated = await repos.trips.updateById(trip._id, { status });
-    return res.json(updated);
+    return res.json(sanitizeTripForDriver(updated));
   } catch (err) {
     return res.status(500).json({ message: 'Failed to update trip status', error: err.message });
   }

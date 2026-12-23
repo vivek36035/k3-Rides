@@ -32,7 +32,7 @@ import { api } from '../api/client';
 
 const steps = [
   { key: 'booked', label: 'Booking Confirmed', icon: CheckCircle2 },
-  { key: 'assigned', label: 'Driver Assigned', icon: ShieldCheck },
+  { key: 'assigned', label: 'Waiting for Pickup', icon: ShieldCheck },
   { key: 'live', label: 'In Transit (Live)', icon: Radio },
   { key: 'completed', label: 'Delivered', icon: Package },
 ];
@@ -304,7 +304,9 @@ export default function TrackTripPage() {
                   }`}
                 >
                   {trip.status === 'live' && <span className="pulse-dot text-cyan-500" />}
-                  {trip.status}
+                  {trip.status === 'pending' && trip.driverName && trip.driverName !== 'Pending Assignment'
+                    ? 'Waiting for Pickup'
+                    : trip.status}
                 </span>
               </div>
 
@@ -345,6 +347,41 @@ export default function TrackTripPage() {
                       </div>
                     );
                   })}
+                </div>
+              )}
+
+              {/* Pickup / Delivery OTP Card for Customer */}
+              {!isCancelled && ((trip.status === 'pending' && trip.pickupOtp) || (trip.status === 'live' && trip.dropOtp)) && (
+                <div
+                  className={`mt-5 p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    trip.status === 'pending'
+                      ? 'bg-amber-50/90 border-amber-200 text-amber-950'
+                      : 'bg-emerald-50/90 border-emerald-200 text-emerald-950'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <ShieldCheck
+                      className={`w-5 h-5 shrink-0 mt-0.5 ${
+                        trip.status === 'pending' ? 'text-amber-600' : 'text-emerald-600'
+                      }`}
+                    />
+                    <div>
+                      <p className="text-xs font-extrabold uppercase tracking-wider">
+                        {trip.status === 'pending' ? 'Pickup Verification OTP' : 'Delivery / Drop Verification OTP'}
+                      </p>
+                      <p className="text-xs opacity-80 mt-0.5">
+                        {trip.status === 'pending'
+                          ? 'Share this 4-digit OTP with your driver when they arrive to pick up the load.'
+                          : 'Share this 4-digit OTP with your driver only after cargo is safely delivered.'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="px-4 py-2 rounded-xl bg-white border border-slate-200/80 shadow-sm text-center shrink-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">4-Digit OTP</p>
+                    <p className="text-2xl font-mono font-extrabold tracking-[0.25em] text-slate-900">
+                      {trip.status === 'pending' ? trip.pickupOtp : trip.dropOtp}
+                    </p>
+                  </div>
                 </div>
               )}
 

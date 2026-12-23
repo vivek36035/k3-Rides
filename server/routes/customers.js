@@ -197,6 +197,8 @@ router.post('/me/trips', protectCustomer, async (req, res) => {
       loadWeightTons: weight,
       material: material || 'General Commercial Cargo',
       distanceKm: estDistance,
+      pickupOtp: String(Math.floor(1000 + Math.random() * 9000)),
+      dropOtp: String(Math.floor(1000 + Math.random() * 9000)),
       ...bill,
       status: 'pending',
       notes: notes || 'Booked via Customer Portal',

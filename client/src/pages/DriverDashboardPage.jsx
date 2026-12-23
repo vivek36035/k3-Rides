@@ -13,11 +13,14 @@ import {
   RefreshCw,
   Sparkles,
   Lock,
+  Navigation,
 } from 'lucide-react';
 import K3Logo from '../components/K3Logo';
 import ThemeSwitcher from '../components/ThemeSwitcher';
 import AnimatedNumber from '../components/AnimatedNumber';
 import EmptyState from '../components/EmptyState';
+import LiveRouteMap from '../components/LiveRouteMap';
+import Modal from '../components/Modal';
 import { api, getDriverToken, setDriverToken } from '../api/client';
 import { useToast } from '../components/Toast';
 
@@ -29,6 +32,9 @@ export default function DriverDashboardPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [locationInput, setLocationInput] = useState('');
+  const [otpModal, setOtpModal] = useState(null);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSubmitting, setOtpSubmitting] = useState(false);
 
   async function load() {
     if (!getDriverToken()) {
@@ -53,6 +59,51 @@ export default function DriverDashboardPage() {
     load();
   }, []);
 
+  async function reverseGeocodeName(lat, lng) {
+    try {
+      const resp = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=14`
+      );
+      const json = await resp.json();
+      const addr = json?.address || {};
+      const parts = [
+        addr.village || addr.town || addr.suburb || addr.city || addr.county,
+        addr.state_district || addr.state,
+      ].filter(Boolean);
+      return parts.join(', ');
+    } catch {
+      return '';
+    }
+  }
+
+  // Continuously watch and send real browser GPS while gpsLive is ON
+  useEffect(() => {
+    if (!data?.driver?.gpsLive || !navigator.geolocation) return;
+    let lastSent = 0;
+    const watchId = navigator.geolocation.watchPosition(
+      async (pos) => {
+        const now = Date.now();
+        if (now - lastSent < 8000) return;
+        lastSent = now;
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const placeName = await reverseGeocodeName(lat, lng);
+        const payload = { lat, lng };
+        if (placeName) {
+          payload.currentLocation = placeName;
+          setLocationInput(placeName);
+        }
+        api
+          .driverUpdateGps(payload)
+          .then((updated) => setData((prev) => (prev ? { ...prev, driver: updated } : prev)))
+          .catch(() => {});
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [data?.driver?.gpsLive]);
+
   async function toggleGps() {
     try {
       const next = !data.driver.gpsLive;
@@ -61,13 +112,18 @@ export default function DriverDashboardPage() {
       if (next && navigator.geolocation) {
         await new Promise((resolve) => {
           navigator.geolocation.getCurrentPosition(
-            (pos) => {
+            async (pos) => {
               payload.lat = pos.coords.latitude;
               payload.lng = pos.coords.longitude;
+              const placeName = await reverseGeocodeName(payload.lat, payload.lng);
+              if (placeName) {
+                payload.currentLocation = placeName;
+                setLocationInput(placeName);
+              }
               resolve();
             },
             () => resolve(),
-            { timeout: 3500 }
+            { enableHighAccuracy: true, timeout: 8000 }
           );
         });
       }
@@ -77,8 +133,8 @@ export default function DriverDashboardPage() {
       showToast(
         next
           ? payload.lat
-            ? 'Live GPS started with real coordinates!'
-            : 'Live GPS started!'
+            ? `Live GPS started (${payload.currentLocation || 'coordinates active'})!`
+            : 'Live GPS started (enable browser Location permission for real coordinates)!'
           : 'Live GPS paused'
       );
     } catch (err) {
@@ -97,13 +153,29 @@ export default function DriverDashboardPage() {
     }
   }
 
-  async function changeTripStatus(trip, status) {
+  function openOtpVerify(trip, nextStatus) {
+    setOtpModal({ trip, nextStatus });
+    setOtpCode('');
+  }
+
+  async function submitTripStatusOtp(e) {
+    e.preventDefault();
+    if (!otpModal) return;
+    setOtpSubmitting(true);
     try {
-      await api.driverUpdateTripStatus(trip._id, status);
-      showToast(`Trip ${trip.bookingCode} marked ${status.toUpperCase()}`);
+      await api.driverUpdateTripStatus(otpModal.trip._id, otpModal.nextStatus, otpCode);
+      showToast(
+        otpModal.nextStatus === 'live'
+          ? `Pickup verified! Trip ${otpModal.trip.bookingCode} is now LIVE.`
+          : `Delivery verified! Trip ${otpModal.trip.bookingCode} marked DELIVERED.`
+      );
+      setOtpModal(null);
+      setOtpCode('');
       load();
     } catch (err) {
       showToast(err.message, 'error');
+    } finally {
+      setOtpSubmitting(false);
     }
   }
 
@@ -131,6 +203,7 @@ export default function DriverDashboardPage() {
   }
 
   const { driver, stats, trips, availableLoads = [] } = data;
+  const activeRouteTrip = trips.find((t) => t.status === 'live') || trips.find((t) => t.status === 'pending') || null;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -322,6 +395,21 @@ export default function DriverDashboardPage() {
           )}
         </section>
 
+        {/* Live Highway Map for Active Trip (Driver View) */}
+        {activeRouteTrip && (
+          <section className="space-y-2">
+            <div className="flex items-center justify-between px-1">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                Active Route Map • {activeRouteTrip.bookingCode} ({activeRouteTrip.origin} → {activeRouteTrip.destination})
+              </p>
+              <span className="text-[11px] font-bold text-emerald-700">
+                {activeRouteTrip.status === 'live' ? 'In Transit (Green Route)' : 'Heading to Pickup'}
+              </span>
+            </div>
+            <LiveRouteMap trip={{ ...activeRouteTrip, driver }} />
+          </section>
+        )}
+
         {/* Assigned Trips & Payouts */}
         <section className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -383,25 +471,41 @@ export default function DriverDashboardPage() {
                         )}
                       </td>
                       <td className="px-5 py-4 text-right">
-                        {t.status === 'pending' && (
-                          <button
-                            onClick={() => changeTripStatus(t, 'live')}
-                            className="btn-press px-3 py-1.5 rounded-xl bg-brand-gradient text-white text-xs font-bold"
-                          >
-                            Start Trip
-                          </button>
-                        )}
-                        {t.status === 'live' && (
-                          <button
-                            onClick={() => changeTripStatus(t, 'completed')}
-                            className="btn-press px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
-                          >
-                            Mark Delivered
-                          </button>
-                        )}
-                        {(t.status === 'completed' || t.status === 'cancelled') && (
-                          <span className="text-xs font-bold capitalize text-slate-500">{t.status}</span>
-                        )}
+                        <div className="inline-flex items-center gap-1.5">
+                          {(t.status === 'pending' || t.status === 'live') && (
+                            <a
+                              href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+                                t.status === 'pending' ? t.origin : t.destination
+                              )}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn-press inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                              title={t.status === 'pending' ? 'Navigate to Pickup' : 'Navigate to Drop'}
+                            >
+                              <Navigation className="w-3.5 h-3.5 text-brand" />
+                              {t.status === 'pending' ? 'Pickup Map' : 'Drop Map'}
+                            </a>
+                          )}
+                          {t.status === 'pending' && (
+                            <button
+                              onClick={() => openOtpVerify(t, 'live')}
+                              className="btn-press px-3 py-1.5 rounded-xl bg-brand-gradient text-white text-xs font-bold"
+                            >
+                              Start Trip
+                            </button>
+                          )}
+                          {t.status === 'live' && (
+                            <button
+                              onClick={() => openOtpVerify(t, 'completed')}
+                              className="btn-press px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                            >
+                              Mark Delivered
+                            </button>
+                          )}
+                          {(t.status === 'completed' || t.status === 'cancelled') && (
+                            <span className="text-xs font-bold capitalize text-slate-500">{t.status}</span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -411,6 +515,87 @@ export default function DriverDashboardPage() {
           )}
         </section>
       </main>
+
+      <Modal
+        open={Boolean(otpModal)}
+        onClose={() => !otpSubmitting && setOtpModal(null)}
+        title={otpModal?.nextStatus === 'live' ? 'Verify Pickup OTP' : 'Verify Delivery / Drop OTP'}
+        subtitle={otpModal ? `${otpModal.trip.bookingCode} • ${otpModal.trip.origin} → ${otpModal.trip.destination}` : ''}
+        size="sm"
+      >
+        <form onSubmit={submitTripStatusOtp} className="space-y-4">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
+            Ask the customer (<span className="font-bold text-slate-900">{otpModal?.trip?.customerName}</span>) for the
+            4-digit{' '}
+            <span className="font-bold text-slate-900">
+              {otpModal?.nextStatus === 'live' ? 'Pickup OTP' : 'Drop OTP'}
+            </span>{' '}
+            shown on their Track Trip page.
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-2">Enter 4-Digit OTP *</label>
+            <div className="flex items-center justify-center gap-3">
+              {[0, 1, 2, 3].map((idx) => (
+                <input
+                  key={idx}
+                  id={`driver-otp-box-${idx}`}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={1}
+                  autoFocus={idx === 0}
+                  value={otpCode[idx] || ''}
+                  onChange={(e) => {
+                    const digit = e.target.value.replace(/\D/g, '').slice(-1);
+                    const next = otpCode.padEnd(4, ' ').split('');
+                    next[idx] = digit || ' ';
+                    const joined = next.join('').replace(/\s+$/g, '').replace(/\s/g, '');
+                    setOtpCode(joined);
+                    if (digit && idx < 3) {
+                      document.getElementById(`driver-otp-box-${idx + 1}`)?.focus();
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Backspace' && !otpCode[idx] && idx > 0) {
+                      document.getElementById(`driver-otp-box-${idx - 1}`)?.focus();
+                    }
+                  }}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 4);
+                    if (pasted) {
+                      e.preventDefault();
+                      setOtpCode(pasted);
+                      const focusIdx = Math.min(3, pasted.length - 1);
+                      document.getElementById(`driver-otp-box-${focusIdx}`)?.focus();
+                    }
+                  }}
+                  className="w-12 h-14 input-friendly text-center text-2xl font-mono font-extrabold text-slate-900"
+                />
+              ))}
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              disabled={otpSubmitting}
+              onClick={() => setOtpModal(null)}
+              className="btn-press px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={otpSubmitting || otpCode.length !== 4}
+              className="btn-press px-5 py-2 rounded-xl bg-brand-gradient text-white text-xs font-extrabold disabled:opacity-50"
+            >
+              {otpSubmitting
+                ? 'Verifying...'
+                : otpModal?.nextStatus === 'live'
+                ? 'Verify & Start Trip'
+                : 'Verify & Mark Delivered'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

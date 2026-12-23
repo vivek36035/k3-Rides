@@ -50,6 +50,15 @@ router.get('/track/:code', async (req, res) => {
       }
     }
 
+    // Ensure legacy trips also get Pickup & Drop OTPs
+    let pickupOtp = trip.pickupOtp;
+    let dropOtp = trip.dropOtp;
+    if (!pickupOtp || !dropOtp) {
+      pickupOtp = pickupOtp || String(Math.floor(1000 + Math.random() * 9000));
+      dropOtp = dropOtp || String(Math.floor(1000 + Math.random() * 9000));
+      await repos.trips.updateById(trip._id, { pickupOtp, dropOtp });
+    }
+
     return res.json({
       bookingCode: trip.bookingCode,
       origin: trip.origin,
@@ -61,6 +70,8 @@ router.get('/track/:code', async (req, res) => {
       material: trip.material,
       distanceKm: trip.distanceKm,
       status: trip.status,
+      pickupOtp,
+      dropOtp,
       notes: trip.notes,
       createdAt: trip.createdAt,
       updatedAt: trip.updatedAt || trip.createdAt,
@@ -160,6 +171,8 @@ router.post('/public', async (req, res) => {
       loadWeightTons: weight,
       material: material || 'General Commercial Cargo',
       distanceKm: estDistance,
+      pickupOtp: String(Math.floor(1000 + Math.random() * 9000)),
+      dropOtp: String(Math.floor(1000 + Math.random() * 9000)),
       ...bill,
       status: 'pending',
       notes: notes || 'Booked via K3 Rides public website',
@@ -208,6 +221,8 @@ router.post('/', protect, async (req, res) => {
       loadWeightTons: weight,
       material: material || 'Commercial Freight',
       distanceKm,
+      pickupOtp: String(Math.floor(1000 + Math.random() * 9000)),
+      dropOtp: String(Math.floor(1000 + Math.random() * 9000)),
       ...bill,
       status: status || 'live',
       notes: notes || '',

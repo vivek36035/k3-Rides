@@ -109,6 +109,8 @@ const tripSchema = new mongoose.Schema(
     driverPayoutMethod: { type: String, default: '' },
     driverPaidAt: { type: String, default: '' },
     driverPayoutRef: { type: String, default: '' },
+    pickupOtp: { type: String, default: '' },
+    dropOtp: { type: String, default: '' },
     status: { type: String, enum: ['live', 'pending', 'completed', 'cancelled'], default: 'pending' },
     distanceKm: { type: Number, default: 320 },
     notes: { type: String, default: '' },
