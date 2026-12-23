@@ -28,14 +28,15 @@ import AnimatedNumber from '../components/AnimatedNumber';
 import RippleButton from '../components/RippleButton';
 import LiveTravelScene from '../components/LiveTravelScene';
 import LocationAutocomplete from '../components/LocationAutocomplete';
+import ScrollReveal from '../components/ScrollReveal';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 
 const fleetOptions = [
-  { name: '14FT Open Body', cap: '9 Tons', ideal: 'Agri, steel & construction', ratePerKm: 42 },
-  { name: '17FT Closed Truck', cap: '12 Tons', ideal: 'FMCG & electronics', ratePerKm: 52 },
-  { name: '20FT Container', cap: '18 Tons', ideal: 'Intercity factory freight', ratePerKm: 64 },
-  { name: '32FT Multi-Axle', cap: '28 Tons', ideal: 'Bulk industrial & auto', ratePerKm: 82 },
+  { name: '14FT Open Body', cap: '9 Tons', maxTons: 9, ideal: 'Agri, steel & construction', ratePerKm: 42 },
+  { name: '17FT Closed Truck', cap: '12 Tons', maxTons: 12, ideal: 'FMCG & electronics', ratePerKm: 52 },
+  { name: '20FT Container', cap: '18 Tons', maxTons: 18, ideal: 'Intercity factory freight', ratePerKm: 64 },
+  { name: '32FT Multi-Axle', cap: '28 Tons', maxTons: 28, ideal: 'Bulk industrial & auto', ratePerKm: 82 },
 ];
 
 export default function HomePage() {
@@ -48,6 +49,7 @@ export default function HomePage() {
   const [activeSection, setActiveSection] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loginMenuOpen, setLoginMenuOpen] = useState(false);
+  const [weightWarning, setWeightWarning] = useState('');
   const [form, setForm] = useState({
     origin: '',
     destination: '',
@@ -403,48 +405,82 @@ export default function HomePage() {
       <LiveTravelScene />
 
       {/* Services Section */}
-      <section id="services" className="py-20 bg-[#f4f7fb]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8">
-          <div className="max-w-2xl mb-12">
-            <p className="text-xs font-extrabold uppercase tracking-widest text-brand">Why K3 Rides</p>
-            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 mt-2">
+      <section id="services" className="relative overflow-hidden py-20 bg-gradient-to-b from-[#efecff] via-[#f4f2fd] to-[#eef2ff]">
+        <div className="pointer-events-none absolute -top-24 -left-24 w-80 h-80 rounded-full bg-violet-400/15 blur-3xl animate-blob" />
+        <div className="pointer-events-none absolute top-1/3 right-0 w-72 h-72 rounded-full bg-emerald-400/15 blur-3xl animate-blob" style={{ animationDelay: '1.5s' }} />
+        <div className="pointer-events-none absolute -bottom-24 left-1/3 w-80 h-80 rounded-full bg-pink-400/12 blur-3xl animate-blob" style={{ animationDelay: '3s' }} />
+
+        <div className="relative max-w-7xl mx-auto px-5 sm:px-8">
+          <ScrollReveal className="max-w-2xl mb-12">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/90 border border-violet-200/80 shadow-sm text-brand text-[11px] font-extrabold uppercase tracking-widest">
+              <Sparkles className="w-3.5 h-3.5 animate-pulse" />
+              Why K3 Rides
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 mt-3">
               Built for Modern Freight &amp; Fleet Operations
             </h2>
             <p className="text-slate-600 mt-3 text-sm sm:text-base">
               Everything shippers, fleet owners, and dispatch administrators need on one unified MERN logistics platform.
             </p>
-          </div>
+          </ScrollReveal>
 
           <div className="grid md:grid-cols-3 gap-6">
             {[
               {
                 icon: ShieldCheck,
-                color: 'bg-brand-soft text-brand group-hover-brand-gradient',
+                badge: 'KYC Verified',
+                liveDot: false,
+                cardBg: 'bg-gradient-to-br from-violet-50/90 via-white to-indigo-50/70 border-violet-200/80 hover:border-violet-400',
+                bar: 'from-violet-600 via-indigo-500 to-fuchsia-500',
+                iconBg: 'bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-500/25',
+                pill: 'bg-violet-100/80 text-violet-700 border-violet-200',
                 title: '100% Verified Drivers & RCs',
                 desc: 'Every driver completes Aadhaar, Driving License, and vehicle RC inspection inside our Admin KYC console before dispatch.',
               },
               {
                 icon: Navigation,
-                color: 'bg-emerald-50 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white',
+                badge: 'Live GPS',
+                liveDot: true,
+                cardBg: 'bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/70 border-emerald-200/80 hover:border-emerald-400',
+                bar: 'from-emerald-500 via-teal-400 to-cyan-500',
+                iconBg: 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/25',
+                pill: 'bg-emerald-100/80 text-emerald-700 border-emerald-200',
                 title: 'Live GPS Corridor Tracking',
                 desc: 'Real-time truck telemetry across major expressways with automated arrival alerts and route status governance.',
               },
               {
                 icon: BarChart3,
-                color: 'bg-purple-50 text-purple-700 group-hover:bg-purple-600 group-hover:text-white',
+                badge: 'Auto Ledger',
+                liveDot: false,
+                cardBg: 'bg-gradient-to-br from-amber-50/80 via-white to-orange-50/60 border-amber-200/80 hover:border-amber-400',
+                bar: 'from-amber-500 via-orange-500 to-pink-500',
+                iconBg: 'bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-lg shadow-orange-500/25',
+                pill: 'bg-amber-100/80 text-amber-800 border-amber-200',
                 title: 'Transparent Ledger & Dues',
                 desc: 'Instant commission calculation, automated wallet settlement logs, and GST-ready shipper billing summaries.',
               },
-            ].map((item) => {
+            ].map((item, idx) => {
               const Icon = item.icon;
               return (
-                <div key={item.title} className="group card-interactive hover:border-brand-soft p-7">
-                  <div className={`w-12 h-12 rounded-2xl ${item.color} flex items-center justify-center mb-5 transition-all duration-300 group-hover:scale-110 group-hover:-rotate-3 shadow-sm`}>
-                    <Icon className="w-6 h-6" />
+                <ScrollReveal key={item.title} delay={idx * 130}>
+                  <div className={`relative h-full overflow-hidden group rounded-3xl border shadow-sm hover:shadow-2xl hover:-translate-y-2 p-7 transition-all duration-300 ${item.cardBg}`}>
+                    <div className={`absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r ${item.bar}`} />
+                    <div className="flex items-start justify-between mb-5">
+                      <div
+                        className={`w-13 h-13 w-12 h-12 rounded-2xl ${item.iconBg} flex items-center justify-center transition-all duration-300 group-hover:scale-110 group-hover:-rotate-6 animate-float-slow`}
+                        style={{ animationDelay: `${idx * 0.6}s` }}
+                      >
+                        <Icon className="w-6 h-6" />
+                      </div>
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-extrabold uppercase tracking-wider ${item.pill}`}>
+                        {item.liveDot && <span className="pulse-dot text-emerald-500" />}
+                        {item.badge}
+                      </span>
+                    </div>
+                    <h3 className="text-lg font-extrabold text-slate-900">{item.title}</h3>
+                    <p className="text-sm text-slate-600 mt-2 leading-relaxed">{item.desc}</p>
                   </div>
-                  <h3 className="text-lg font-extrabold text-slate-900">{item.title}</h3>
-                  <p className="text-sm text-slate-600 mt-2 leading-relaxed">{item.desc}</p>
-                </div>
+                </ScrollReveal>
               );
             })}
           </div>
@@ -452,83 +488,185 @@ export default function HomePage() {
       </section>
 
       {/* How It Works */}
-      <section id="how-it-works" className="py-16 bg-white border-y border-slate-100">
+      <section id="how-it-works" className="relative py-20 bg-gradient-to-b from-[#eef2ff] via-[#f5f3ff] to-[#f0f4ff] border-y border-indigo-100/80 overflow-hidden">
         <div className="max-w-7xl mx-auto px-5 sm:px-8">
-          <div className="text-center max-w-xl mx-auto mb-12">
-            <p className="text-xs font-extrabold uppercase tracking-widest text-brand">Simple Flow</p>
-            <h2 className="text-3xl font-extrabold tracking-tight text-slate-900 mt-2">
+          <ScrollReveal className="text-center max-w-xl mx-auto mb-6">
+            <h2 className="text-3xl font-extrabold tracking-tight text-slate-900">
               Book Cargo in 3 Easy Steps
             </h2>
+          </ScrollReveal>
+
+          {/* Kangaroo-style jumping person arcing over the 3 step cards with dotted path */}
+          <div className="hidden md:block relative w-full -mb-2 pointer-events-none select-none z-20">
+            <svg viewBox="0 0 900 150" preserveAspectRatio="none" className="w-full h-36 overflow-visible" aria-hidden="true">
+              <defs>
+                <path id="k3HopArc" d="M 150 138 Q 300 -18 450 138 Q 600 -18 750 138" />
+                <linearGradient id="k3ArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#7c3aed" />
+                  <stop offset="50%" stopColor="#0284c7" />
+                  <stop offset="100%" stopColor="#059669" />
+                </linearGradient>
+              </defs>
+
+              {/* Dotted double-hop parabola arc from Box 1 -> Box 2 -> Box 3 */}
+              <use
+                href="#k3HopArc"
+                fill="none"
+                stroke="url(#k3ArcGrad)"
+                strokeWidth="3"
+                strokeDasharray="7 8"
+                strokeLinecap="round"
+                opacity="0.7"
+              />
+
+              {/* Landing dots above Box 1, Box 2, Box 3 */}
+              <circle cx="150" cy="138" r="5.5" fill="#7c3aed" />
+              <circle cx="450" cy="138" r="5.5" fill="#0284c7" />
+              <circle cx="750" cy="138" r="5.5" fill="#059669" />
+
+              {/* Jumping man icon hopping slowly like a kangaroo along the exact dotted arcs */}
+              <g>
+                <animateMotion
+                  dur="6.5s"
+                  repeatCount="indefinite"
+                  keyPoints="0;0;0.5;0.5;1;1"
+                  keyTimes="0;0.1;0.45;0.55;0.9;1"
+                  calcMode="spline"
+                  keySplines="0.4 0 0.2 1; 0.25 0.1 0.25 1; 0.4 0 0.2 1; 0.25 0.1 0.25 1; 0.4 0 0.2 1"
+                >
+                  <mpath href="#k3HopArc" />
+                </animateMotion>
+                <g transform="translate(0, -18)">
+                  {/* Soft glow shadow circle */}
+                  <circle cx="0" cy="-2" r="17" fill="#ffffff" stroke="#7c3aed" strokeWidth="2.5" opacity="0.96" />
+                  {/* Friendly jumping person silhouette */}
+                  <circle cx="2" cy="-10" r="3.6" fill="#4f46e5" />
+                  <path
+                    d="M 1 -6 L -1 1 M -1 1 L -7 6 M -1 1 L 6 5 L 9 9 M 0 -3 L 7 -6 M 0 -3 L -6 -1"
+                    stroke="#4f46e5"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    fill="none"
+                  />
+                </g>
+              </g>
+            </svg>
           </div>
-          <div className="grid md:grid-cols-3 gap-6">
+
+          <div className="relative grid md:grid-cols-3 gap-6">
+
             {[
-              { step: '01', title: 'Choose Your Truck', desc: 'Pick the right body type and payload capacity from our fleet below.' },
-              { step: '02', title: 'Post Route & Cargo', desc: 'Enter pickup, drop city, and contact details to get an instant fare estimate.' },
-              { step: '03', title: 'Verified Dispatch & GPS', desc: 'Our admin team assigns a KYC-verified driver and shares live tracking updates.' },
-            ].map((item) => (
-              <div key={item.step} className="relative p-6 rounded-2xl bg-slate-50 border border-slate-200/70 hover:bg-blue-50/40 hover:border-blue-200 transition-all group">
-                <span className="inline-block text-3xl font-extrabold text-brand/25 group-hover:text-brand transition-colors">
-                  {item.step}
-                </span>
-                <h3 className="font-extrabold text-slate-900 mt-2 text-lg">{item.title}</h3>
-                <p className="text-sm text-slate-600 mt-1.5">{item.desc}</p>
-              </div>
-            ))}
+              {
+                step: '01',
+                icon: Truck,
+                cardBg: 'bg-gradient-to-br from-violet-50/80 to-white border-violet-200/80 hover:border-violet-400',
+                iconBg: 'bg-violet-600 text-white shadow-md shadow-violet-500/25',
+                pill: 'bg-violet-100 text-violet-700',
+                title: 'Choose Your Truck',
+                desc: 'Pick the right body type and payload capacity from our fleet below.',
+              },
+              {
+                step: '02',
+                icon: MapPin,
+                cardBg: 'bg-gradient-to-br from-sky-50/80 to-white border-sky-200/80 hover:border-sky-400',
+                iconBg: 'bg-sky-600 text-white shadow-md shadow-sky-500/25',
+                pill: 'bg-sky-100 text-sky-700',
+                title: 'Post Route & Cargo',
+                desc: 'Enter pickup, drop city/PIN, and contact details for instant real-km pricing.',
+              },
+              {
+                step: '03',
+                icon: Navigation,
+                cardBg: 'bg-gradient-to-br from-emerald-50/80 to-white border-emerald-200/80 hover:border-emerald-400',
+                iconBg: 'bg-emerald-600 text-white shadow-md shadow-emerald-500/25',
+                pill: 'bg-emerald-100 text-emerald-700',
+                title: 'Verified Dispatch & GPS',
+                desc: 'A KYC-verified driver accepts, verifies Pickup OTP, and shares live GPS.',
+              },
+            ].map((item, idx) => {
+              const Icon = item.icon;
+              return (
+                <ScrollReveal key={item.step} delay={idx * 150} className="relative z-10">
+                  <div className={`relative h-full p-7 rounded-3xl border shadow-sm hover:shadow-2xl hover:-translate-y-2 transition-all duration-300 group ${item.cardBg}`}>
+                    <div className="flex items-center justify-between mb-5">
+                      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center group-hover:scale-110 group-hover:rotate-6 transition-all duration-300 ${item.iconBg}`}>
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      <span className={`inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-extrabold tracking-wider ${item.pill}`}>
+                        STEP {item.step}
+                      </span>
+                    </div>
+                    <h3 className="font-extrabold text-slate-900 text-lg">{item.title}</h3>
+                    <p className="text-sm text-slate-600 mt-2 leading-relaxed">{item.desc}</p>
+                  </div>
+                </ScrollReveal>
+              );
+            })}
           </div>
         </div>
       </section>
 
       {/* Interactive Fleet Selector */}
-      <section id="fleet" className="py-20 bg-white">
+      <section id="fleet" className="py-20 bg-gradient-to-b from-[#f0f4ff] via-[#f4f3fc] to-[#eef2ff]">
         <div className="max-w-7xl mx-auto px-5 sm:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+          <ScrollReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
             <div>
-              <p className="text-xs font-extrabold uppercase tracking-widest text-brand">Interactive Fleet</p>
-              <h2 className="text-3xl font-extrabold tracking-tight text-slate-900 mt-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-soft text-brand text-[11px] font-extrabold uppercase tracking-widest">
+                <Truck className="w-3.5 h-3.5" />
+                Interactive Fleet
+              </span>
+              <h2 className="text-3xl font-extrabold tracking-tight text-slate-900 mt-3">
                 Click a Truck to Pre-Select It
               </h2>
             </div>
             <a href="#book-load" className="group text-sm font-bold text-brand inline-flex items-center gap-1">
               Jump to Booking Form <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </a>
-          </div>
+          </ScrollReveal>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {fleetOptions.map((truck) => {
+            {fleetOptions.map((truck, idx) => {
               const selected = form.vehicleType === truck.name;
+              const palette = [
+                { bg: 'from-violet-50/80 to-white border-violet-200/80 hover:border-violet-400', icon: 'from-violet-600 to-indigo-600', bar: 'w-2/5 bg-violet-500' },
+                { bg: 'from-sky-50/80 to-white border-sky-200/80 hover:border-sky-400', icon: 'from-sky-500 to-blue-600', bar: 'w-3/5 bg-sky-500' },
+                { bg: 'from-emerald-50/80 to-white border-emerald-200/80 hover:border-emerald-400', icon: 'from-emerald-500 to-teal-600', bar: 'w-4/5 bg-emerald-500' },
+                { bg: 'from-amber-50/80 to-white border-amber-200/80 hover:border-amber-400', icon: 'from-amber-500 to-orange-500', bar: 'w-full bg-amber-500' },
+              ][idx % 4];
               return (
-                <button
-                  key={truck.name}
-                  type="button"
-                  onClick={() => selectTruckAndScroll(truck.name)}
-                  className={`group text-left rounded-3xl p-6 border-2 transition-all duration-300 hover:-translate-y-1.5 active:scale-[0.97] ${
-                    selected
-                      ? 'border-brand-soft bg-brand-soft shadow-lg shadow-brand'
-                      : 'border-slate-200 bg-slate-50/60 hover:border-brand-soft hover:bg-white hover:shadow-xl'
-                  }`}
-                >
-                  <div className="flex items-start justify-between mb-4">
-                    <div
-                      className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-300 group-hover:scale-110 ${
-                        selected ? 'bg-brand-gradient text-white' : 'bg-brand-gradient text-white'
-                      }`}
-                    >
-                      <Truck className="w-6 h-6" />
+                <ScrollReveal key={truck.name} delay={idx * 90}>
+                  <button
+                    type="button"
+                    onClick={() => selectTruckAndScroll(truck.name)}
+                    className={`w-full h-full btn-shine group text-left rounded-3xl p-6 border-2 transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl active:scale-[0.97] bg-gradient-to-br ${
+                      selected
+                        ? 'border-brand ring-4 ring-brand/15 shadow-xl ' + palette.bg
+                        : palette.bg
+                    }`}
+                  >
+                    <div className="flex items-start justify-between mb-4">
+                      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-300 group-hover:scale-110 group-hover:translate-x-1.5 bg-gradient-to-br ${palette.icon} text-white shadow-md`}>
+                        <Truck className="w-6 h-6" />
+                      </div>
+                      {selected && (
+                        <span className="w-6 h-6 rounded-full bg-brand-gradient text-white flex items-center justify-center animate-modal-pop">
+                          <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                        </span>
+                      )}
                     </div>
-                    {selected && (
-                      <span className="w-6 h-6 rounded-full bg-brand-gradient text-white flex items-center justify-center animate-modal-pop">
-                        <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="font-extrabold text-slate-900 text-base">{truck.name}</h3>
-                  <p className="text-xs font-bold text-brand mt-1">Capacity: {truck.cap}</p>
-                  <p className="text-xs text-slate-500 mt-2">{truck.ideal}</p>
-                  <p className="text-[11px] font-bold text-slate-700 mt-4 pt-3 border-t border-slate-200/70 inline-flex items-center gap-1 group-hover:text-brand">
-                    {selected ? 'Selected' : 'Select truck'}
-                    <ArrowRight className="w-3 h-3 group-hover:translate-x-1 transition-transform" />
-                  </p>
-                </button>
+                    <h3 className="font-extrabold text-slate-900 text-base">{truck.name}</h3>
+                    <p className="text-xs font-bold text-slate-700 mt-1">Capacity: {truck.cap}</p>
+                    <div className="mt-2.5 h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
+                      <div className={`h-full rounded-full transition-all duration-500 ${palette.bar}`} />
+                    </div>
+                    <p className="text-xs text-slate-500 mt-2.5">{truck.ideal}</p>
+                    <p className="text-[11px] font-bold text-slate-700 mt-4 pt-3 border-t border-slate-200/70 inline-flex items-center gap-1 group-hover:text-brand">
+                      {selected ? 'Selected' : 'Select truck'}
+                      <ArrowRight className="w-3 h-3 group-hover:translate-x-1 transition-transform" />
+                    </p>
+                  </button>
+                </ScrollReveal>
               );
             })}
           </div>
@@ -537,65 +675,66 @@ export default function HomePage() {
 
       {/* Subscription Plans */}
       {summary?.subscriptions?.length > 0 && (
-        <section id="plans" className="py-20 bg-[#f4f7fb]">
+        <section id="plans" className="py-20 bg-gradient-to-b from-[#eef2ff] via-[#f3efff] to-[#f5f3ff]">
           <div className="max-w-7xl mx-auto px-5 sm:px-8">
-            <div className="text-center max-w-2xl mx-auto mb-12">
+            <ScrollReveal className="text-center max-w-2xl mx-auto mb-12">
               <p className="text-xs font-extrabold uppercase tracking-widest text-brand">Memberships</p>
               <h2 className="text-3xl font-extrabold tracking-tight text-slate-900 mt-2">
                 Simple Pricing for Drivers &amp; Shippers
               </h2>
-            </div>
+            </ScrollReveal>
 
             <div className="grid md:grid-cols-3 gap-6">
-              {summary.subscriptions.map((plan) => (
-                <div
-                  key={plan._id}
-                  className={`rounded-3xl p-7 border flex flex-col transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl ${
-                    plan.badge === 'Popular'
-                      ? 'bg-gradient-to-br from-[#2e1065] via-[#4c1d95] to-[#831843] text-white border-brand-soft shadow-xl'
-                      : 'bg-white text-slate-900 border-slate-200 shadow-card'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-3">
-                    <span className={`text-xs font-bold uppercase tracking-wider ${plan.badge === 'Popular' ? 'text-blue-300' : 'text-slate-500'}`}>
-                      {plan.audience}
-                    </span>
-                    {plan.badge && (
-                      <span
-                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                          plan.badge === 'Popular' ? 'bg-emerald-400/20 text-emerald-300' : 'bg-brand-soft text-brand'
-                        }`}
-                      >
-                        {plan.badge}
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="text-xl font-extrabold">{plan.name}</h3>
-                  <div className="mt-4 mb-6 flex items-baseline gap-1">
-                    <span className="text-4xl font-extrabold tabular-nums">₹{plan.price}</span>
-                    <span className={`text-sm ${plan.badge === 'Popular' ? 'text-slate-300' : 'text-slate-500'}`}>
-                      /{plan.durationDays} days
-                    </span>
-                  </div>
-                  <ul className="space-y-2.5 flex-1 mb-6">
-                    {(plan.features || []).map((f) => (
-                      <li key={f} className="flex items-start gap-2.5 text-sm">
-                        <CheckCircle2 className={`w-4 h-4 mt-0.5 shrink-0 ${plan.badge === 'Popular' ? 'text-emerald-400' : 'text-emerald-600'}`} />
-                        <span className={plan.badge === 'Popular' ? 'text-slate-200' : 'text-slate-600'}>{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <a
-                    href="#book-load"
-                    className={`btn-press btn-shine w-full text-center py-3 rounded-xl font-bold text-sm ${
+              {summary.subscriptions.map((plan, idx) => (
+                <ScrollReveal key={plan._id} delay={idx * 120}>
+                  <div
+                    className={`h-full rounded-3xl p-7 border flex flex-col transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl ${
                       plan.badge === 'Popular'
-                        ? 'bg-brand-gradient shadow-brand text-white shadow-lg'
-                        : 'bg-slate-900 hover:bg-slate-800 text-white'
+                        ? 'bg-gradient-to-br from-[#2e1065] via-[#4c1d95] to-[#831843] text-white border-brand-soft shadow-xl'
+                        : 'bg-white text-slate-900 border-slate-200 shadow-card'
                     }`}
                   >
-                    Get Started
-                  </a>
-                </div>
+                    <div className="flex items-center justify-between mb-3">
+                      <span className={`text-xs font-bold uppercase tracking-wider ${plan.badge === 'Popular' ? 'text-blue-300' : 'text-slate-500'}`}>
+                        {plan.audience}
+                      </span>
+                      {plan.badge && (
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                            plan.badge === 'Popular' ? 'bg-emerald-400/20 text-emerald-300 animate-pulse' : 'bg-brand-soft text-brand'
+                          }`}
+                        >
+                          {plan.badge}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-xl font-extrabold">{plan.name}</h3>
+                    <div className="mt-4 mb-6 flex items-baseline gap-1">
+                      <span className="text-4xl font-extrabold tabular-nums">₹{plan.price}</span>
+                      <span className={`text-sm ${plan.badge === 'Popular' ? 'text-slate-300' : 'text-slate-500'}`}>
+                        /{plan.durationDays} days
+                      </span>
+                    </div>
+                    <ul className="space-y-2.5 flex-1 mb-6">
+                      {(plan.features || []).map((f) => (
+                        <li key={f} className="flex items-start gap-2.5 text-sm">
+                          <CheckCircle2 className={`w-4 h-4 mt-0.5 shrink-0 ${plan.badge === 'Popular' ? 'text-emerald-400' : 'text-emerald-600'}`} />
+                          <span className={plan.badge === 'Popular' ? 'text-slate-200' : 'text-slate-600'}>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <a
+                      href="#book-load"
+                      className={`btn-press btn-shine w-full text-center py-3 rounded-xl font-bold text-sm ${
+                        plan.badge === 'Popular'
+                          ? 'bg-brand-gradient shadow-brand text-white shadow-lg'
+                          : 'bg-slate-900 hover:bg-slate-800 text-white'
+                      }`}
+                    >
+                      Get Started
+                    </a>
+                  </div>
+                </ScrollReveal>
               ))}
             </div>
           </div>
@@ -603,7 +742,7 @@ export default function HomePage() {
       )}
 
       {/* Book a Load Form */}
-      <section id="book-load" className="py-20 bg-white scroll-mt-16">
+      <section id="book-load" className="py-20 bg-gradient-to-b from-[#f5f3ff] to-[#eceafe] scroll-mt-16">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 grid lg:grid-cols-12 gap-12 items-start">
           <div className="lg:col-span-5 space-y-5">
             <p className="text-xs font-extrabold uppercase tracking-widest text-brand">Instant Dispatch</p>
@@ -731,24 +870,59 @@ export default function HomePage() {
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">Truck Type</label>
                   <select
                     value={form.vehicleType}
-                    onChange={(e) => setForm({ ...form, vehicleType: e.target.value })}
+                    onChange={(e) => {
+                      const nextTruck = fleetOptions.find((f) => f.name === e.target.value) || fleetOptions[2];
+                      const currentTons = Number(form.loadWeightTons || 1);
+                      if (currentTons > nextTruck.maxTons) {
+                        setWeightWarning(`Do not exceed max limit of ${nextTruck.maxTons} Tons for ${nextTruck.name}.`);
+                      } else {
+                        setWeightWarning('');
+                      }
+                      setForm({
+                        ...form,
+                        vehicleType: nextTruck.name,
+                        loadWeightTons: currentTons > nextTruck.maxTons ? String(nextTruck.maxTons) : form.loadWeightTons,
+                      });
+                    }}
                     className="w-full h-11 px-3 input-friendly"
                   >
                     {fleetOptions.map((f) => (
-                      <option key={f.name}>{f.name}</option>
+                      <option key={f.name} value={f.name}>
+                        {f.name} (Max {f.maxTons}T)
+                      </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Load Weight (Tons)</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Load Weight (Tons) <span className="text-brand font-extrabold">• Max {selectedTruckMeta.maxTons}T</span>
+                  </label>
                   <input
                     type="number"
                     min="1"
-                    max="40"
+                    max={selectedTruckMeta.maxTons}
                     value={form.loadWeightTons}
-                    onChange={(e) => setForm({ ...form, loadWeightTons: e.target.value })}
-                    className="w-full h-11 px-3.5 input-friendly"
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '') {
+                        setWeightWarning('');
+                        setForm({ ...form, loadWeightTons: '' });
+                        return;
+                      }
+                      const num = Number(val);
+                      if (num > selectedTruckMeta.maxTons) {
+                        setWeightWarning(`Do not exceed max limit of ${selectedTruckMeta.maxTons} Tons for ${selectedTruckMeta.name}.`);
+                        setForm({ ...form, loadWeightTons: String(selectedTruckMeta.maxTons) });
+                      } else {
+                        setWeightWarning('');
+                        setForm({ ...form, loadWeightTons: val });
+                      }
+                    }}
+                    className={`w-full h-11 px-3.5 input-friendly ${weightWarning ? '!border-rose-400 !ring-2 !ring-rose-200' : ''}`}
                   />
+                  {weightWarning && (
+                    <p className="text-[11px] font-bold text-rose-600 mt-1">{weightWarning}</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">Material</label>

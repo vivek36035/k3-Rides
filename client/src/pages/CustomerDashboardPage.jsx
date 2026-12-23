@@ -23,6 +23,12 @@ import { api, getCustomerToken, setCustomerToken } from '../api/client';
 import { useToast } from '../components/Toast';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+const TRUCK_MAX_TONS = {
+  '14FT Open Body': 9,
+  '17FT Closed Truck': 12,
+  '20FT Container': 18,
+  '32FT Multi-Axle': 28,
+};
 
 export default function CustomerDashboardPage() {
   const { showToast } = useToast();
@@ -31,6 +37,7 @@ export default function CustomerDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [weightWarning, setWeightWarning] = useState('');
   const [form, setForm] = useState({
     origin: '',
     destination: '',
@@ -279,13 +286,59 @@ export default function CustomerDashboardPage() {
             />
           </div>
           <div className="grid sm:grid-cols-3 gap-3">
-            <select value={form.vehicleType} onChange={(e) => setForm({ ...form, vehicleType: e.target.value })} className="h-11 px-3 input-friendly">
-              <option>14FT Open Body</option>
-              <option>17FT Closed Truck</option>
-              <option>20FT Container</option>
-              <option>32FT Multi-Axle</option>
+            <select
+              value={form.vehicleType}
+              onChange={(e) => {
+                const nextType = e.target.value;
+                const max = TRUCK_MAX_TONS[nextType] || 28;
+                const curr = Number(form.loadWeightTons || 1);
+                if (curr > max) {
+                  setWeightWarning(`Do not exceed max limit of ${max} Tons for ${nextType}.`);
+                } else {
+                  setWeightWarning('');
+                }
+                setForm({
+                  ...form,
+                  vehicleType: nextType,
+                  loadWeightTons: curr > max ? String(max) : form.loadWeightTons,
+                });
+              }}
+              className="h-11 px-3 input-friendly"
+            >
+              <option value="14FT Open Body">14FT Open Body (Max 9T)</option>
+              <option value="17FT Closed Truck">17FT Closed Truck (Max 12T)</option>
+              <option value="20FT Container">20FT Container (Max 18T)</option>
+              <option value="32FT Multi-Axle">32FT Multi-Axle (Max 28T)</option>
             </select>
-            <input type="number" min="1" max="40" placeholder="Tons" value={form.loadWeightTons} onChange={(e) => setForm({ ...form, loadWeightTons: e.target.value })} className="h-11 px-3 input-friendly" />
+            <div>
+              <input
+                type="number"
+                min="1"
+                max={TRUCK_MAX_TONS[form.vehicleType] || 28}
+                placeholder={`Tons (Max ${TRUCK_MAX_TONS[form.vehicleType] || 28}T)`}
+                value={form.loadWeightTons}
+                onChange={(e) => {
+                  const max = TRUCK_MAX_TONS[form.vehicleType] || 28;
+                  const val = e.target.value;
+                  if (val === '') {
+                    setWeightWarning('');
+                    setForm({ ...form, loadWeightTons: '' });
+                    return;
+                  }
+                  if (Number(val) > max) {
+                    setWeightWarning(`Do not exceed max limit of ${max} Tons for ${form.vehicleType}.`);
+                    setForm({ ...form, loadWeightTons: String(max) });
+                  } else {
+                    setWeightWarning('');
+                    setForm({ ...form, loadWeightTons: val });
+                  }
+                }}
+                className={`w-full h-11 px-3 input-friendly ${weightWarning ? '!border-rose-400 !ring-2 !ring-rose-200' : ''}`}
+              />
+              {weightWarning && (
+                <p className="text-[11px] font-bold text-rose-600 mt-1">{weightWarning}</p>
+              )}
+            </div>
             <div className="relative">
               <Package className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input placeholder="Material" value={form.material} onChange={(e) => setForm({ ...form, material: e.target.value })} className="w-full h-11 pl-9 pr-3 input-friendly" />

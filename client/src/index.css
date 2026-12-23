@@ -591,6 +591,17 @@
 .scene-fast .scene-speed-line { animation-duration: 0.75s; }
 
 /* Accessibility guard */
+@keyframes routeDotTravel {
+  0% { left: 2%; opacity: 0; transform: translate(-50%, -50%) scale(0.85); }
+  10% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  90% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { left: 98%; opacity: 0; transform: translate(-50%, -50%) scale(0.85); }
+}
+
+.animate-route-dot {
+  animation: routeDotTravel 4.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

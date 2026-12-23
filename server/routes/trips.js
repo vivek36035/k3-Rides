@@ -6,6 +6,13 @@ const { protect } = require('../middleware/auth');
 
 const router = express.Router();
 
+const TRUCK_MAX_TONS = {
+  '14FT Open Body': 9,
+  '17FT Closed Truck': 12,
+  '20FT Container': 18,
+  '32FT Multi-Axle': 28,
+};
+
 function enrichTrip(trip, globalRate = 2) {
   return {
     ...trip,
@@ -150,8 +157,15 @@ router.post('/public', async (req, res) => {
       return res.status(400).json({ message: 'Origin, destination, name, and phone are required' });
     }
     const settings = await getGlobalSettings();
-    const estDistance = await estimateRouteDistanceKm(origin, destination, originCoords, destinationCoords);
+    const chosenVehicle = vehicleType || '14FT Open Body';
+    const maxTons = TRUCK_MAX_TONS[chosenVehicle] || 28;
     const weight = Number(loadWeightTons) || 8;
+    if (weight > maxTons) {
+      return res.status(400).json({
+        message: `${chosenVehicle} supports a maximum load of ${maxTons} Tons. Please select a larger truck or reduce weight.`,
+      });
+    }
+    const estDistance = await estimateRouteDistanceKm(origin, destination, originCoords, destinationCoords);
     const baseDistanceCharge = Math.round(estDistance * 58);
     const weightCharge = Math.round(weight * 320);
     const estFare = Math.round((baseDistanceCharge + weightCharge) / 100) * 100;
