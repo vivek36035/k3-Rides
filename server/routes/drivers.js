@@ -97,15 +97,13 @@ router.post('/register', async (req, res) => {
       });
     }
     const normalizedEmail = String(email).trim().toLowerCase();
-    if (otp && String(otp).trim()) {
-      const otpCheck = await verifyAndConsumeOtp({
-        email: normalizedEmail,
-        purpose: 'register_driver',
-        otp,
-      });
-      if (!otpCheck.valid) {
-        return res.status(400).json({ message: otpCheck.message });
-      }
+    const otpCheck = await verifyAndConsumeOtp({
+      email: normalizedEmail,
+      purpose: 'register_driver',
+      otp,
+    });
+    if (!otpCheck.valid) {
+      return res.status(400).json({ message: otpCheck.message });
     }
 
     const passwordHash = await bcrypt.hash(String(password), 10);

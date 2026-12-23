@@ -38,15 +38,13 @@ router.post('/register', async (req, res) => {
       return res.status(409).json({ message: 'An account with this email already exists. Please sign in.' });
     }
 
-    if (otp && String(otp).trim()) {
-      const otpCheck = await verifyAndConsumeOtp({
-        email: normalizedEmail,
-        purpose: 'register_customer',
-        otp,
-      });
-      if (!otpCheck.valid) {
-        return res.status(400).json({ message: otpCheck.message });
-      }
+    const otpCheck = await verifyAndConsumeOtp({
+      email: normalizedEmail,
+      purpose: 'register_customer',
+      otp,
+    });
+    if (!otpCheck.valid) {
+      return res.status(400).json({ message: otpCheck.message });
     }
 
     const passwordHash = await bcrypt.hash(String(password), 10);
