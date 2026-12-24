@@ -1,7 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { repos } = require('../utils/dataStore');
-const { getSmtpConfig, sendOtpEmail, verifyAndConsumeOtp } = require('../utils/otpService');
+const { getSmtpConfig, sendOtpEmail, verifyOtpOnly, verifyAndConsumeOtp } = require('../utils/otpService');
 
 const router = express.Router();
 
@@ -68,6 +68,33 @@ router.post('/send', async (req, res) => {
       code: err.code || undefined,
       message: err.message || 'Could not send OTP email.',
     });
+  }
+});
+
+// POST /api/otp/verify (Verify OTP before registration without consuming it yet)
+router.post('/verify', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const purpose = String(req.body?.purpose || '').trim();
+    const otp = String(req.body?.otp || '').trim();
+
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ message: 'Please enter a valid email address.' });
+    }
+    if (!ALLOWED_PURPOSES.includes(purpose)) {
+      return res.status(400).json({ message: 'Invalid OTP purpose.' });
+    }
+    if (!/^\d{6}$/.test(otp)) {
+      return res.status(400).json({ message: 'Please enter a valid 6-digit OTP code.' });
+    }
+
+    const check = await verifyOtpOnly({ email, purpose, otp });
+    if (!check.valid) {
+      return res.status(400).json({ verified: false, message: check.message });
+    }
+    return res.json({ verified: true, message: 'Email OTP verified successfully!' });
+  } catch (err) {
+    return res.status(500).json({ verified: false, message: 'Could not verify OTP', error: err.message });
   }
 });
 

@@ -89,6 +89,8 @@ export const api = {
   getOtpStatus: () => request('/api/otp/status'),
   sendOtp: (email, purpose) =>
     request('/api/otp/send', { method: 'POST', body: JSON.stringify({ email, purpose }) }),
+  verifyOtp: (email, purpose, otp) =>
+    request('/api/otp/verify', { method: 'POST', body: JSON.stringify({ email, purpose, otp }) }),
   resetPasswordWithOtp: (payload) =>
     request('/api/otp/reset-password', { method: 'POST', body: JSON.stringify(payload) }),
 

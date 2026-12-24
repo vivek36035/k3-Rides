@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -28,7 +28,7 @@ import RippleButton from '../components/RippleButton';
 import Modal from '../components/Modal';
 import LiveRouteMap from '../components/LiveRouteMap';
 import { useToast } from '../components/Toast';
-import { api } from '../api/client';
+import { api, getCustomerToken } from '../api/client';
 
 const steps = [
   { key: 'booked', label: 'Booking Confirmed', icon: CheckCircle2 },
@@ -64,6 +64,7 @@ const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
 export default function TrackTripPage() {
   const { showToast } = useToast();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialCode = searchParams.get('code') || '';
   const [codeInput, setCodeInput] = useState(initialCode);
@@ -195,27 +196,63 @@ export default function TrackTripPage() {
   const isCancelled = trip?.status === 'cancelled';
   const isPaid = trip?.customerPaymentStatus === 'paid';
 
+  function handleBack() {
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate(getCustomerToken() ? '/customer/dashboard' : '/');
+    }
+  }
+
   return (
     <div className="min-h-screen flex flex-col">
       {/* Header (hidden on print) */}
       <header className="sticky top-0 z-30 glass-panel border-b border-slate-200/70 print:hidden">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 h-[70px] flex items-center justify-between gap-4">
-          <Link to="/" className="hover:scale-[1.03] transition-transform">
-            <K3Logo size="md" showWordmark />
-          </Link>
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleBack}
+              className="btn-press inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-brand hover:border-brand-soft"
+              aria-label="Go back"
+              title="Go Back"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <Link to="/" className="hover:scale-[1.03] transition-transform">
+              <K3Logo size="md" showWordmark />
+            </Link>
+          </div>
+          <div className="flex items-center gap-2.5">
             <ThemeSwitcher compact />
+            <button
+              type="button"
+              onClick={handleBack}
+              className="btn-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:text-brand hover:border-brand-soft"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> {getCustomerToken() ? 'Back to Dashboard' : 'Back'}
+            </button>
             <Link
               to="/"
-              className="btn-press inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:text-brand hover:border-brand-soft"
+              className="hidden sm:inline-flex btn-press items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> Back Home
+              Home
             </Link>
           </div>
         </div>
       </header>
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-5 sm:px-8 py-10 space-y-6">
+        <div className="print:hidden -mt-4 -mb-2">
+          <button
+            type="button"
+            onClick={handleBack}
+            className="btn-press inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-600 hover:text-brand transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            {getCustomerToken() ? 'Back to My Bookings' : 'Back to Previous Page'}
+          </button>
+        </div>
         {/* Search Hero */}
         <div className="text-center space-y-3 animate-fade-in-up print:hidden">
           <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-brand-soft text-brand text-xs font-extrabold">

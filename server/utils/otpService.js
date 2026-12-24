@@ -154,6 +154,42 @@ async function sendOtpEmail({ email, purpose }) {
   return { sent: true, expiresInMinutes: 10, provider: provider.type };
 }
 
+async function verifyOtpOnly({ email, purpose, otp }) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const cleanOtp = String(otp || '').trim();
+  if (!normalizedEmail || !cleanOtp) {
+    return { valid: false, message: 'Email and 6-digit OTP code are required.' };
+  }
+
+  const tokens = await repos.otpTokens.findAll(
+    (t) => t.email === normalizedEmail && t.purpose === purpose && !t.used
+  );
+  const latest = tokens[0];
+  if (!latest) {
+    return { valid: false, message: 'No active OTP found. Please request a new code.' };
+  }
+  if (new Date(latest.expiresAt) < new Date()) {
+    await repos.otpTokens.updateById(latest._id, { used: true });
+    return { valid: false, message: 'OTP has expired. Please request a new code.' };
+  }
+  if ((latest.attempts || 0) >= MAX_ATTEMPTS) {
+    await repos.otpTokens.updateById(latest._id, { used: true });
+    return { valid: false, message: 'Too many wrong attempts. Please request a new OTP.' };
+  }
+
+  const expected = Buffer.from(latest.otpHash, 'utf8');
+  const provided = Buffer.from(hashOtp(normalizedEmail, purpose, cleanOtp), 'utf8');
+  const match = expected.length === provided.length && crypto.timingSafeEqual(expected, provided);
+
+  if (!match) {
+    await repos.otpTokens.updateById(latest._id, { attempts: (latest.attempts || 0) + 1 });
+    return { valid: false, message: 'Incorrect OTP code. Please check your email and try again.' };
+  }
+
+  await repos.otpTokens.updateById(latest._id, { verified: true });
+  return { valid: true };
+}
+
 async function verifyAndConsumeOtp({ email, purpose, otp }) {
   const normalizedEmail = String(email || '').trim().toLowerCase();
   const cleanOtp = String(otp || '').trim();
@@ -186,8 +222,8 @@ async function verifyAndConsumeOtp({ email, purpose, otp }) {
     return { valid: false, message: 'Incorrect OTP code. Please check your email and try again.' };
   }
 
-  await repos.otpTokens.updateById(latest._id, { used: true });
+  await repos.otpTokens.updateById(latest._id, { used: true, verified: true });
   return { valid: true };
 }
 
-module.exports = { getSmtpConfig, getEmailProvider, sendOtpEmail, verifyAndConsumeOtp };
+module.exports = { getSmtpConfig, getEmailProvider, sendOtpEmail, verifyOtpOnly, verifyAndConsumeOtp };

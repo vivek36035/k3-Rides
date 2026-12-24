@@ -33,7 +33,9 @@ export default function CustomerAuthPage() {
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
   const [error, setError] = useState('');
   const [shake, setShake] = useState(false);
@@ -83,6 +85,7 @@ export default function CustomerAuthPage() {
     try {
       const res = await api.sendOtp(regForm.email, 'register_customer');
       setOtpSent(true);
+      setOtpVerified(false);
       showToast(res.message || '6-digit OTP sent to your email!');
     } catch (err) {
       triggerShake(err.message || 'Could not send OTP');
@@ -91,8 +94,35 @@ export default function CustomerAuthPage() {
     }
   }
 
+  async function handleVerifyRegOtp() {
+    if (!regForm.email || !regForm.email.includes('@')) {
+      triggerShake('Please enter a valid email address first.');
+      return;
+    }
+    if (!/^\d{6}$/.test(String(regForm.otp || '').trim())) {
+      triggerShake('Please enter the 6-digit OTP code first.');
+      return;
+    }
+    setError('');
+    setVerifyingOtp(true);
+    try {
+      const res = await api.verifyOtp(regForm.email, 'register_customer', regForm.otp);
+      setOtpVerified(true);
+      showToast(res.message || 'Email OTP verified!');
+    } catch (err) {
+      setOtpVerified(false);
+      triggerShake(err.message || 'Invalid OTP');
+    } finally {
+      setVerifyingOtp(false);
+    }
+  }
+
   async function handleRegister(e) {
     e.preventDefault();
+    if (!otpVerified) {
+      triggerShake('Please click "Verify OTP" to verify your email before registering.');
+      return;
+    }
     setError('');
     setSubmitting(true);
     try {
@@ -195,6 +225,7 @@ export default function CustomerAuthPage() {
             onChange={(e) => {
               setRegForm({ ...regForm, email: e.target.value });
               setOtpSent(false);
+              setOtpVerified(false);
             }}
             className="w-full h-11 pl-10 pr-3 input-friendly text-xs sm:text-sm"
           />
@@ -209,16 +240,43 @@ export default function CustomerAuthPage() {
         </button>
       </div>
 
-      <div className="relative">
-        <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-        <input
-          required
-          maxLength={6}
-          placeholder="6-Digit Email OTP *"
-          value={regForm.otp}
-          onChange={(e) => setRegForm({ ...regForm, otp: e.target.value.replace(/\D/g, '') })}
-          className="w-full h-11 pl-10 pr-3 input-friendly font-mono font-bold tracking-widest text-xs sm:text-sm"
-        />
+      <div className="space-y-1.5">
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              required
+              maxLength={6}
+              disabled={otpVerified}
+              placeholder="6-Digit Email OTP *"
+              value={regForm.otp}
+              onChange={(e) => {
+                setRegForm({ ...regForm, otp: e.target.value.replace(/\D/g, '') });
+                setOtpVerified(false);
+              }}
+              className="w-full h-11 pl-10 pr-3 input-friendly font-mono font-bold tracking-widest text-xs sm:text-sm disabled:bg-emerald-50/70 disabled:text-emerald-800 disabled:border-emerald-300"
+            />
+          </div>
+          {otpVerified ? (
+            <span className="inline-flex items-center gap-1 px-3.5 h-11 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-extrabold shrink-0">
+              <CheckCircle2 className="w-4 h-4" /> Verified
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={handleVerifyRegOtp}
+              disabled={verifyingOtp || regForm.otp.length !== 6}
+              className="btn-press px-3.5 h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shrink-0 disabled:opacity-50"
+            >
+              {verifyingOtp ? 'Checking...' : 'Verify OTP'}
+            </button>
+          )}
+        </div>
+        {otpVerified && (
+          <p className="text-[11px] font-bold text-emerald-700 pl-1">
+            Email verified successfully — you can now create your account.
+          </p>
+        )}
       </div>
 
       <div className="grid sm:grid-cols-2 gap-3">
